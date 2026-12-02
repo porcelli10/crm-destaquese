@@ -18,6 +18,7 @@ import AddIcon from "@material-ui/icons/Add";
 import PictureAsPdfIcon from "@material-ui/icons/PictureAsPdf";
 import PrintOutlinedIcon from "@material-ui/icons/PrintOutlined";
 import SendIcon from "@material-ui/icons/Send";
+import ServiceOrderChecklist from "../ServiceOrderChecklist";
 import { makeStyles } from "@material-ui/core/styles";
 
 import { toast } from "react-toastify";
@@ -30,8 +31,6 @@ import ServiceOrderSendResult from "../ServiceOrderSendResult";
 import ServiceOrderLabelModal from "../ServiceOrderLabelModal";
 import NfseDaOs from "../NfseDaOs";
 import {
-  CHECKLIST_ITENS,
-  estadosDoItem,
   parseChecklist,
   serializeChecklist,
 } from "../../helpers/serviceOrderChecklist";
@@ -72,6 +71,23 @@ const semAutofill = (nome) => ({
 });
 
 const useStyles = makeStyles((theme) => ({
+  // No celular as quatro ações secundárias (PDF, etiqueta, link, enviar) com
+  // rótulo ocupavam quatro linhas do rodapé (~200px, um quarto da tela). Lá
+  // elas ficam só com o ícone — a dica e o aria-label dizem o que é cada uma
+  // — e tudo cabe numa linha com Cancelar e Salvar.
+  acoesDaOs: {
+    [theme.breakpoints.down("xs")]: {
+      flexWrap: "nowrap",
+      "& $acaoSecundaria": {
+        minWidth: 0,
+        padding: 8,
+        "& .MuiButton-startIcon": { margin: 0 },
+      },
+      "& $textoAcao": { display: "none" },
+    },
+  },
+  acaoSecundaria: {},
+  textoAcao: {},
   sectionTitle: {
     fontSize: 11,
     fontWeight: 700,
@@ -1307,32 +1323,12 @@ const ServiceOrderModal = ({
             <Typography className={classes.sectionTitle}>
               Estado do aparelho na entrada
             </Typography>
-            <Grid container spacing={1}>
-              {CHECKLIST_ITENS.map((item) => (
-                <Grid item xs={6} sm={4} key={item.key}>
-                  <TextField
-                    select
-                    label={item.label}
-                    value={checklist[item.key] || ""}
-                    onChange={(e) =>
-                      setChecklist((atual) => ({
-                        ...atual,
-                        [item.key]: e.target.value,
-                      }))
-                    }
-                    variant="outlined"
-                    margin="dense"
-                    fullWidth
-                  >
-                    {estadosDoItem(item).map((estado) => (
-                      <MenuItem key={estado.value} value={estado.value}>
-                        {estado.label}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                </Grid>
-              ))}
-            </Grid>
+            <ServiceOrderChecklist
+              value={checklist}
+              onChange={(chave, valor) =>
+                setChecklist((atual) => ({ ...atual, [chave]: valor }))
+              }
+            />
 
             <Grid container spacing={1}>
               <Grid item xs={12}>
@@ -1774,20 +1770,26 @@ const ServiceOrderModal = ({
         )}
       </DialogContent>
 
-      <DialogActions>
+      <DialogActions className={classes.acoesDaOs}>
         <Button
+          className={classes.acaoSecundaria}
+          title="Gerar PDF"
+          aria-label="Gerar PDF"
           onClick={handlePdf}
           disabled={saving || sending || loading}
           startIcon={<PictureAsPdfIcon />}
         >
-          Gerar PDF
+          <span className={classes.textoAcao}>Gerar PDF</span>
         </Button>
         <Button
+          className={classes.acaoSecundaria}
+          title="Imprimir etiqueta"
+          aria-label="Imprimir etiqueta"
           onClick={handleEtiqueta}
           disabled={saving || sending || loading}
           startIcon={<PrintOutlinedIcon />}
         >
-          Imprimir etiqueta
+          <span className={classes.textoAcao}>Imprimir etiqueta</span>
         </Button>
         {/*
           O link publico e o mesmo que vai na mensagem automatica ({{link}}).
@@ -1796,21 +1798,27 @@ const ServiceOrderModal = ({
         */}
         {!!order.publicToken && (
           <Button
+            className={classes.acaoSecundaria}
+            title="Copiar link do cliente"
+            aria-label="Copiar link do cliente"
             onClick={copiarLink}
             disabled={loading}
             startIcon={<LinkOutlinedIcon />}
           >
-            Copiar link do cliente
+            <span className={classes.textoAcao}>Copiar link do cliente</span>
           </Button>
         )}
         <Button
+          className={classes.acaoSecundaria}
+          title="Enviar ao cliente"
+          aria-label="Enviar ao cliente"
           onClick={handleSend}
           disabled={saving || sending || loading}
           startIcon={
             sending ? <CircularProgress size={16} /> : <SendIcon />
           }
         >
-          Enviar ao cliente
+          <span className={classes.textoAcao}>Enviar ao cliente</span>
         </Button>
         <div style={{ flex: 1 }} />
         <Button onClick={onClose} disabled={saving || sending} color="secondary">
