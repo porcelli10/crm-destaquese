@@ -4,9 +4,9 @@ import User from "../../models/User";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
 
 /**
- * Chave por empresa (Configurações › Opções › Atendimento). Ausente ou
- * "enabled" = ligada (o comportamento que foi ao ar em 2026-12-03); só
- * "disabled" desliga. Manda nas duas travas (puxar e responder) e no
+ * Chave por empresa (Configurações › Opções › Atendimento). Só "enabled"
+ * liga; ausente = DESLIGADA (padrão trocado em 2026-12-03, decisão do Fabio:
+ * ligada só na IBTECH). Manda nas duas travas (puxar e responder) e no
  * "responder assume" não tomar pendente de outro dono.
  */
 export const CHAVE_TRAVA_DO_DONO = "travarAtendimentoDeOutro";
@@ -16,7 +16,7 @@ export const travaDoDonoLigada = async (companyId: number): Promise<boolean> => 
     companyId,
     key: CHAVE_TRAVA_DO_DONO
   });
-  return setting?.value !== "disabled";
+  return setting?.value === "enabled";
 };
 
 interface Request {

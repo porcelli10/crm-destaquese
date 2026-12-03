@@ -219,8 +219,8 @@ export default function Options(props) {
    * aceite para nada.
    */
   const [escolherAtendente, setEscolherAtendente] = useState("disabled");
-  // Só o dono puxa e responde o atendimento. Ausente = ligado (2026-12-03).
-  const [travaDoDono, setTravaDoDono] = useState("enabled");
+  // Só o dono puxa e responde o atendimento. Ausente = desligado (2026-12-03).
+  const [travaDoDono, setTravaDoDono] = useState("disabled");
   const [loadingTravaDoDono, setLoadingTravaDoDono] = useState(false);
   // Finalizar com o card na raia "Em aberto" do Kanban. Nasce desligado.
   const [travaRaia, setTravaRaia] = useState("disabled");
@@ -301,7 +301,7 @@ export default function Options(props) {
       const travaDono = settings.find(
         (s) => s.key === "travarAtendimentoDeOutro"
       );
-      setTravaDoDono(travaDono?.value === "disabled" ? "disabled" : "enabled");
+      setTravaDoDono(travaDono?.value === "enabled" ? "enabled" : "disabled");
 
       const travaDaRaia = settings.find(
         (s) => s.key === "bloquearFinalizarEmAberto"
@@ -957,7 +957,7 @@ export default function Options(props) {
         />
         <Opcao
           titulo="Travar o atendimento de outro atendente"
-          descricao="Ligado por padrão. Atendimento que já tem atendente não pode ser puxado por outra pessoa (nem por admin) e só quem atende consegue responder nele: para os outros, o campo de mensagem fica travado com o nome de quem atende. Admin continua podendo transferir para outra pessoa. Desligado, qualquer um pega e responde qualquer atendimento."
+          descricao="Desligado por padrão. Atendimento que já tem atendente não pode ser puxado por outra pessoa (nem por admin) e só quem atende consegue responder nele: para os outros, o campo de mensagem fica travado com o nome de quem atende. Admin continua podendo transferir para outra pessoa. Desligado, qualquer um pega e responde qualquer atendimento."
           salvando={loadingTravaDoDono}
           controle={interruptor(travaDoDono, handleChangeTravaDoDono, "Travar o atendimento de outro atendente")}
           termos="puxar dono responder bloquear"

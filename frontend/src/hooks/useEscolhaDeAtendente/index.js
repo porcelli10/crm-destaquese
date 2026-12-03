@@ -53,14 +53,14 @@ export const escolhaDeAtendenteLigada = async () => {
 
 /*
  * "Travar o atendimento de outro atendente" (2026-12-03). Mesma chave do
- * backend (`TravaDeDonoDoTicketService`). Ausente = LIGADA; só "disabled"
- * desliga. Na dúvida (falha ao ler) vale ligada: o servidor recusaria igual.
+ * backend (`TravaDeDonoDoTicketService`). Só "enabled" liga; ausente =
+ * desligada. Na dúvida (falha ao ler) não trava o campo: o servidor decide.
  */
 export const CHAVE_TRAVA_DO_DONO = "travarAtendimentoDeOutro";
 export const travaDoDonoLigada = async () => {
   const settings = await lerSettings();
-  if (!settings) return true;
-  return settings.find((s) => s.key === CHAVE_TRAVA_DO_DONO)?.value !== "disabled";
+  if (!settings) return false;
+  return settings.find((s) => s.key === CHAVE_TRAVA_DO_DONO)?.value === "enabled";
 };
 
 /** Para a tela de Opções: a mudança vale no próximo clique, não daqui a 60 s. */

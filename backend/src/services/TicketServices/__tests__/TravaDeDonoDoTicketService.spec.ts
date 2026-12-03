@@ -16,7 +16,13 @@ describe("TravaDeDonoDoTicketService", () => {
   beforeEach(() => {
     findOne.mockReset();
     findByPk.mockReset().mockResolvedValue({ name: "Ana" });
-    (ListSettingsServiceOne as jest.Mock).mockReset().mockResolvedValue(null);
+    (ListSettingsServiceOne as jest.Mock).mockReset().mockResolvedValue({ value: "enabled" });
+  });
+
+  it("sem a chave gravada (padrão) deixa puxar", async () => {
+    (ListSettingsServiceOne as jest.Mock).mockResolvedValue(null);
+    findOne.mockResolvedValue({ id: 10, userId: 5 });
+    await expect(TravaDeDonoDoTicketService({ ...base, novoUserId: 2 })).resolves.toBeUndefined();
   });
 
   it("empresa com a trava desligada deixa puxar", async () => {

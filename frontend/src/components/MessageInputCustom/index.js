@@ -798,7 +798,7 @@ const MessageInputCustom = (props) => {
    */
   const [escolhaLigada, setEscolhaLigada] = useState(false);
   // Configurações › Opções › "Travar o atendimento de outro atendente".
-  const [travaDoDono, setTravaDoDono] = useState(true);
+  const [travaDoDono, setTravaDoDono] = useState(false);
   useEffect(() => {
     let vivo = true;
     escolhaDeAtendenteLigada().then((v) => vivo && setEscolhaLigada(v));

@@ -16,7 +16,9 @@ const setting = ListSettingsServiceOne as jest.Mock;
 describe("TravaDeEnvioNoTicketService", () => {
   beforeEach(() => {
     findByPk.mockReset().mockResolvedValue({ name: "Ana" });
-    setting.mockReset().mockResolvedValue(null);
+    setting.mockReset().mockImplementation(async ({ key }: any) =>
+      key === "travarAtendimentoDeOutro" ? { value: "enabled" } : null
+    );
   });
 
   it("recusa escrever no atendimento aceito por outra pessoa", async () => {
@@ -47,7 +49,7 @@ describe("TravaDeEnvioNoTicketService", () => {
   });
 
   it("libera com 'Escolher o atendente ao aceitar' ligado (login do balcão)", async () => {
-    setting.mockResolvedValue({ value: "enabled" });
+    setting.mockImplementation(async () => ({ value: "enabled" }));
     await expect(
       TravaDeEnvioNoTicketService({ id: 1, userId: 5, status: "open" } as any, 2, 9)
     ).resolves.toBeUndefined();
