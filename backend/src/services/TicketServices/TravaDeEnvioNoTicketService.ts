@@ -3,6 +3,7 @@ import Ticket from "../../models/Ticket";
 import User from "../../models/User";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
 import { CHAVE_ESCOLHER_ATENDENTE } from "./AutorDaRespostaNoPainelService";
+import { travaDoDonoLigada } from "./TravaDeDonoDoTicketService";
 
 /**
  * No atendimento que tem dono, só o DONO escreve pelo painel — nem admin
@@ -24,6 +25,7 @@ const TravaDeEnvioNoTicketService = async (
   const dono = Number(ticket?.userId) || null;
   if (!dono || dono === Number(usuarioLogadoId)) return;
   if (ticket.status !== "open" && ticket.status !== "pending") return;
+  if (!(await travaDoDonoLigada(companyId))) return;
 
   const escolha = await ListSettingsServiceOne({
     companyId,

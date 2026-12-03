@@ -1,6 +1,23 @@
 import AppError from "../../errors/AppError";
 import Ticket from "../../models/Ticket";
 import User from "../../models/User";
+import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
+
+/**
+ * Chave por empresa (Configurações › Opções › Atendimento). Ausente ou
+ * "enabled" = ligada (o comportamento que foi ao ar em 2026-12-03); só
+ * "disabled" desliga. Manda nas duas travas (puxar e responder) e no
+ * "responder assume" não tomar pendente de outro dono.
+ */
+export const CHAVE_TRAVA_DO_DONO = "travarAtendimentoDeOutro";
+
+export const travaDoDonoLigada = async (companyId: number): Promise<boolean> => {
+  const setting = await ListSettingsServiceOne({
+    companyId,
+    key: CHAVE_TRAVA_DO_DONO
+  });
+  return setting?.value !== "disabled";
+};
 
 interface Request {
   ticketId: number | string;
@@ -53,6 +70,7 @@ const TravaDeDonoDoTicketService = async ({
   const dono = Number(ticket.userId);
   if (dono === Number(actionUserId)) return;
   if (novoUserId !== null && Number(novoUserId) === dono) return;
+  if (!(await travaDoDonoLigada(companyId))) return;
 
   const usuario = await User.findByPk(dono, { attributes: ["name"] });
   const nome = usuario?.name ? ` com ${usuario.name}` : " com outro atendente";

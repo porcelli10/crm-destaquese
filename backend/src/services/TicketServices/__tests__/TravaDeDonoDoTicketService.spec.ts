@@ -1,5 +1,7 @@
 jest.mock("../../../models/Ticket", () => ({ __esModule: true, default: { findOne: jest.fn() } }));
 jest.mock("../../../models/User", () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
+jest.mock("../../SettingServices/ListSettingsServiceOne", () => ({ __esModule: true, default: jest.fn() }));
+import ListSettingsServiceOne from "../../SettingServices/ListSettingsServiceOne";
 
 import Ticket from "../../../models/Ticket";
 import User from "../../../models/User";
@@ -14,6 +16,13 @@ describe("TravaDeDonoDoTicketService", () => {
   beforeEach(() => {
     findOne.mockReset();
     findByPk.mockReset().mockResolvedValue({ name: "Ana" });
+    (ListSettingsServiceOne as jest.Mock).mockReset().mockResolvedValue(null);
+  });
+
+  it("empresa com a trava desligada deixa puxar", async () => {
+    (ListSettingsServiceOne as jest.Mock).mockResolvedValue({ value: "disabled" });
+    findOne.mockResolvedValue({ id: 10, userId: 5 });
+    await expect(TravaDeDonoDoTicketService({ ...base, novoUserId: 2 })).resolves.toBeUndefined();
   });
 
   it("recusa atendente pegando ticket de outro", async () => {

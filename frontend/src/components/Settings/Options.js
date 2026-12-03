@@ -219,6 +219,9 @@ export default function Options(props) {
    * aceite para nada.
    */
   const [escolherAtendente, setEscolherAtendente] = useState("disabled");
+  // Só o dono puxa e responde o atendimento. Ausente = ligado (2026-12-03).
+  const [travaDoDono, setTravaDoDono] = useState("enabled");
+  const [loadingTravaDoDono, setLoadingTravaDoDono] = useState(false);
   // Finalizar com o card na raia "Em aberto" do Kanban. Nasce desligado.
   const [travaRaia, setTravaRaia] = useState("disabled");
   const [loadingTravaRaia, setLoadingTravaRaia] = useState(false);
@@ -294,6 +297,11 @@ export default function Options(props) {
       if (escolher) {
         setEscolherAtendente(escolher.value);
       }
+
+      const travaDono = settings.find(
+        (s) => s.key === "travarAtendimentoDeOutro"
+      );
+      setTravaDoDono(travaDono?.value === "disabled" ? "disabled" : "enabled");
 
       const travaDaRaia = settings.find(
         (s) => s.key === "bloquearFinalizarEmAberto"
@@ -573,6 +581,15 @@ export default function Options(props) {
     esquecerEscolhaDeAtendente();
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingEscolherAtendente(false);
+  }
+
+  async function handleChangeTravaDoDono(value) {
+    setTravaDoDono(value);
+    setLoadingTravaDoDono(true);
+    await update({ key: "travarAtendimentoDeOutro", value });
+    esquecerEscolhaDeAtendente();
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingTravaDoDono(false);
   }
 
   async function handleChangeNaoLidaMinutos(value) {
@@ -937,6 +954,13 @@ export default function Options(props) {
           descricao="Para a loja com um computador só. Ao clicar em Aceitar, abre a lista de usuários para escolher quem vai atender; o atendimento fica no nome dessa pessoa e as respostas daquela conversa saem assinadas por ela. Ligado, a aba Equipe passa a mostrar os atendimentos de todos — o computador do balcão responde por qualquer pessoa."
           salvando={loadingEscolherAtendente}
           controle={interruptor(escolherAtendente, handleChangeEscolherAtendente, "Escolher o atendente ao aceitar")}
+        />
+        <Opcao
+          titulo="Travar o atendimento de outro atendente"
+          descricao="Ligado por padrão. Atendimento que já tem atendente não pode ser puxado por outra pessoa (nem por admin) e só quem atende consegue responder nele: para os outros, o campo de mensagem fica travado com o nome de quem atende. Admin continua podendo transferir para outra pessoa. Desligado, qualquer um pega e responde qualquer atendimento."
+          salvando={loadingTravaDoDono}
+          controle={interruptor(travaDoDono, handleChangeTravaDoDono, "Travar o atendimento de outro atendente")}
+          termos="puxar dono responder bloquear"
         />
         <Opcao
           titulo="Responder assume o atendimento"

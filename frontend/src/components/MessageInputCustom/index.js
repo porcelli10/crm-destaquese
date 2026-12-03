@@ -33,7 +33,7 @@ import { isString, isEmpty, isObject, has } from "lodash";
 
 import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
-import { escolhaDeAtendenteLigada } from "../../hooks/useEscolhaDeAtendente";
+import { escolhaDeAtendenteLigada, travaDoDonoLigada } from "../../hooks/useEscolhaDeAtendente";
 import axios from "axios";
 
 import RecordingTimer from "./RecordingTimer";
@@ -797,9 +797,12 @@ const MessageInputCustom = (props) => {
    * assinar com o nome do login contradiria o selo logo abaixo do balão.
    */
   const [escolhaLigada, setEscolhaLigada] = useState(false);
+  // Configurações › Opções › "Travar o atendimento de outro atendente".
+  const [travaDoDono, setTravaDoDono] = useState(true);
   useEffect(() => {
     let vivo = true;
     escolhaDeAtendenteLigada().then((v) => vivo && setEscolhaLigada(v));
+    travaDoDonoLigada().then((v) => vivo && setTravaDoDono(v));
     return () => {
       vivo = false;
     };
@@ -820,6 +823,7 @@ const MessageInputCustom = (props) => {
     ticketStatus === "open" &&
     !!donoId &&
     donoId !== Number(user?.id) &&
+    travaDoDono &&
     !escolhaLigada;
   const statusDoCampo = bloqueadoPorDono ? "bloqueado" : ticketStatus;
 

@@ -1,6 +1,7 @@
 import Ticket from "../../models/Ticket";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
 import UpdateTicketService from "./UpdateTicketService";
+import { travaDoDonoLigada } from "./TravaDeDonoDoTicketService";
 import { logger } from "../../utils/logger";
 
 /**
@@ -68,8 +69,9 @@ const AssumirTicketAoResponderService = async (
   if (!userId) return;
   // 2026-12-03: pendente que JÁ tem dono (rateio, aceite em nome de alguém)
   // não é tomado por quem responder — responder não puxa conversa de colega.
-  if (ticket.userId && Number(ticket.userId) !== Number(userId)) return;
+  const deOutro = ticket.userId && Number(ticket.userId) !== Number(userId);
   try {
+    if (deOutro && (await travaDoDonoLigada(companyId))) return;
     const setting = await ListSettingsServiceOne({
       companyId,
       key: CHAVE_ASSUMIR_AO_RESPONDER

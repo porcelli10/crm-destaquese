@@ -17,13 +17,14 @@ export const CHAVE_ESCOLHER_ATENDENTE = "escolherAtendenteAoAceitar";
  * 60 s é o preço de quem acabou de mudar a configuração em outra aba.
  */
 const VALIDADE_MS = 60 * 1000;
-let cache = { companyId: null, valor: false, em: 0, pedido: null };
+let cache = { companyId: null, settings: null, em: 0, pedido: null };
 
-export const escolhaDeAtendenteLigada = async () => {
+// Lê GET /settings uma vez por empresa a cada 60 s; null = falhou.
+const lerSettings = async () => {
   const companyId = localStorage.getItem("companyId");
   const agora = Date.now();
-  if (cache.companyId === companyId && agora - cache.em < VALIDADE_MS) {
-    return cache.valor;
+  if (cache.companyId === companyId && cache.settings && agora - cache.em < VALIDADE_MS) {
+    return cache.settings;
   }
   if (cache.pedido && cache.companyId === companyId) return cache.pedido;
 
@@ -31,25 +32,40 @@ export const escolhaDeAtendenteLigada = async () => {
   cache.pedido = api
     .get("/settings")
     .then(({ data }) => {
-      const valor = Array.isArray(data)
-        ? data.find((s) => s.key === CHAVE_ESCOLHER_ATENDENTE)?.value ===
-          "enabled"
-        : false;
-      cache = { companyId, valor, em: Date.now(), pedido: null };
-      return valor;
+      const settings = Array.isArray(data) ? data : [];
+      cache = { companyId, settings, em: Date.now(), pedido: null };
+      return settings;
     })
     .catch(() => {
-      // Na dúvida, o comportamento de sempre: aceita quem está logado. Não
-      // guardar a falha — o próximo clique pergunta de novo.
+      // Não guardar a falha — o próximo clique pergunta de novo.
       cache.pedido = null;
-      return false;
+      return null;
     });
   return cache.pedido;
 };
 
+export const escolhaDeAtendenteLigada = async () => {
+  const settings = await lerSettings();
+  // Na dúvida, o comportamento de sempre: aceita quem está logado.
+  if (!settings) return false;
+  return settings.find((s) => s.key === CHAVE_ESCOLHER_ATENDENTE)?.value === "enabled";
+};
+
+/*
+ * "Travar o atendimento de outro atendente" (2026-12-03). Mesma chave do
+ * backend (`TravaDeDonoDoTicketService`). Ausente = LIGADA; só "disabled"
+ * desliga. Na dúvida (falha ao ler) vale ligada: o servidor recusaria igual.
+ */
+export const CHAVE_TRAVA_DO_DONO = "travarAtendimentoDeOutro";
+export const travaDoDonoLigada = async () => {
+  const settings = await lerSettings();
+  if (!settings) return true;
+  return settings.find((s) => s.key === CHAVE_TRAVA_DO_DONO)?.value !== "disabled";
+};
+
 /** Para a tela de Opções: a mudança vale no próximo clique, não daqui a 60 s. */
 export const esquecerEscolhaDeAtendente = () => {
-  cache = { companyId: null, valor: false, em: 0, pedido: null };
+  cache = { companyId: null, settings: null, em: 0, pedido: null };
 };
 
 /*
