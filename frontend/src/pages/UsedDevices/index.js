@@ -404,7 +404,7 @@ const UsedDevices = () => {
                     </div>
                   </TableCell>
                   <TableCell align="right" style={{ whiteSpace: "nowrap" }}>
-                    {!novo && (
+                    {!novo && a.sellerName && (
                       <Tooltip title="Termo de aquisição (vendedor)">
                         <IconButton size="small" aria-label="Termo de aquisição" onClick={(e) => termo(e, a, "compra")}>
                           <PictureAsPdfOutlinedIcon fontSize="small" />
@@ -470,6 +470,9 @@ const UsedDevices = () => {
         onSalvo={(aparelho, novo) => {
           if (novo && aparelho.condition === "novo") {
             toast.success(`Aparelho novo nº ${aparelho.numero} no estoque.`);
+            doComeco();
+          } else if (novo && !aparelho.sellerName) {
+            toast.success(`Aparelho nº ${aparelho.numero} no estoque.`);
             doComeco();
           } else if (novo) {
             toast.success(`Aparelho nº ${aparelho.numero} no estoque. Baixando o termo de aquisição...`);

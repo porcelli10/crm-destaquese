@@ -203,9 +203,13 @@ const enviarPdf = (res: Response, buffer: Buffer, nome: string) => {
 export const purchaseTerm = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
   const aparelho = await carregarAparelho(req.params.id, companyId);
-  // Aparelho novo não tem vendedor: não há termo de aquisição a assinar.
+  // Sem vendedor (todo novo, e o seminovo que entrou sem ele) não há quem
+  // assine o termo de aquisição.
   if (aparelho.condition === "novo") {
     throw new AppError("Aparelho novo não tem termo de aquisição.");
+  }
+  if (!aparelho.sellerName) {
+    throw new AppError("Cadastre o vendedor do aparelho para gerar o termo de aquisição.");
   }
   const pdf = await termoDeCompra(
     aparelho,

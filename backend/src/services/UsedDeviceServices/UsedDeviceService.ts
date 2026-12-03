@@ -2,6 +2,7 @@ import { Op } from "sequelize";
 
 import AppError from "../../errors/AppError";
 import UsedDevice from "../../models/UsedDevice";
+import DevicePrice from "../../models/DevicePrice";
 import UsedDeviceCost from "../../models/UsedDeviceCost";
 import UsedDevicePhoto from "../../models/UsedDevicePhoto";
 import { urlDaFoto } from "./FotosDoAparelhoService";
@@ -450,15 +451,9 @@ export const comprarAparelho = async ({ companyId, userId, dados }: Compra) => {
   campos.condition = novo ? "novo" : "usado";
 
   if (!campos.model) throw new AppError("Informe a marca/modelo do aparelho.");
-  // Novo não tem vendedor nem exige IMEI (decisão do Fabio, 2026-12-03).
-  if (!campos.imei1 && !novo) {
-    throw new AppError(
-      usaImei(campos.deviceType)
-        ? "Informe o IMEI 1 do aparelho."
-        : "Informe o número de série do aparelho."
-    );
-  }
-  if (!campos.sellerName && !novo) throw new AppError("Informe o nome do vendedor.");
+  // IMEI e vendedor são opcionais, no novo e no usado (decisão do Fabio,
+  // 2026-12-03): o seminovo que a loja já tinha entra sem eles. O termo de
+  // aquisição é que exige vendedor (ver o controller).
 
   const preco = dinheiro(dados.purchasePrice);
   if (preco <= 0) {
@@ -537,6 +532,64 @@ export const comprarAparelho = async ({ companyId, userId, dados }: Compra) => {
   return carregarAparelho(aparelho.id, companyId);
 };
 
+// ---------- Entrada no estoque pela tabela de preços ----------
+
+const MAX_UNIDADES_POR_VEZ = 50;
+
+/**
+ * "Adicionar ao estoque" numa linha da tabela (2026-12-03, Fast Buy Cell):
+ * cria N unidades do modelo, cada uma pelo caminho de sempre (`comprarAparelho`,
+ * com número, despesa no Caixa e preço da tabela). Lacrado entra como novo;
+ * seminovo entra como usado, sem vendedor — a loja já tinha o aparelho.
+ */
+export const adicionarAoEstoquePelaTabela = async ({
+  companyId,
+  userId,
+  priceId,
+  dados
+}: {
+  companyId: number;
+  userId: number;
+  priceId: number | string;
+  dados: Record<string, any>;
+}) => {
+  const linha = await DevicePrice.findOne({ where: { id: priceId, companyId } });
+  if (!linha || !["seminovo", "lacrado"].includes(linha.kind)) {
+    throw new AppError("Modelo não encontrado na tabela de preços.", 404);
+  }
+
+  const quantidade = Math.round(Number(dados.quantidade));
+  if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > MAX_UNIDADES_POR_VEZ) {
+    throw new AppError(`Informe a quantidade (1 a ${MAX_UNIDADES_POR_VEZ}).`);
+  }
+  if (dinheiro(dados.purchasePrice) <= 0) throw new AppError("Informe o custo de cada aparelho.");
+
+  const criados: UsedDevice[] = [];
+  for (let i = 0; i < quantidade; i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const aparelho = await comprarAparelho({
+      companyId,
+      userId,
+      dados: {
+        condition: linha.kind === "lacrado" ? "novo" : "usado",
+        deviceType: "celular",
+        brand: /iphone/i.test(linha.model) ? "Apple" : dados.brand,
+        model: linha.model,
+        capacity: linha.capacity,
+        color: texto(dados.color) || linha.color,
+        purchasePrice: dados.purchasePrice,
+        purchasePaymentMethod: dados.purchasePaymentMethod,
+        askingPrice: dados.askingPrice ?? linha.price,
+        batteryHealth: dados.batteryHealth,
+        warrantyPlanDays: dados.warrantyPlanDays,
+        warrantyNote: dados.warrantyNote
+      }
+    });
+    criados.push(aparelho);
+  }
+  return criados;
+};
+
 // ---------- Edição ----------
 
 export const atualizarAparelho = async (
@@ -554,16 +607,6 @@ export const atualizarAparelho = async (
   const novo = (campos.condition ?? condicaoDoAparelho(aparelho.condition)) === "novo";
 
   if (campos.model === null) throw new AppError("Informe a marca/modelo do aparelho.");
-  if (!novo && (campos.imei1 === null || (campos.imei1 === undefined && !aparelho.imei1))) {
-    throw new AppError(
-      usaImei(campos.deviceType ?? aparelho.deviceType)
-        ? "Informe o IMEI 1 do aparelho."
-        : "Informe o número de série do aparelho."
-    );
-  }
-  if (!novo && (campos.sellerName === null || (campos.sellerName === undefined && !aparelho.sellerName))) {
-    throw new AppError("Informe o nome do vendedor.");
-  }
 
   if (dados.sellerContactId !== undefined) {
     campos.sellerContactId = await contatoDaEmpresa(dados.sellerContactId, companyId);

@@ -2,6 +2,11 @@ import { Request, Response } from "express";
 
 import AppError from "../errors/AppError";
 import Whatsapp from "../models/Whatsapp";
+import { getIO } from "../libs/socket";
+import {
+  adicionarAoEstoquePelaTabela,
+  serializar
+} from "../services/UsedDeviceServices/UsedDeviceService";
 import {
   aparelhosParaAgente,
   importarPlanilha,
@@ -45,6 +50,28 @@ export const importSpreadsheet = async (req: Request, res: Response): Promise<Re
   return res.json(
     await importarPlanilha(req.user.companyId, arquivo, verdadeiro(req.body?.simular))
   );
+};
+
+/** Cria N unidades do modelo da tabela. Qualquer usuário (como comprar). */
+export const addToStock = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  const criados = await adicionarAoEstoquePelaTabela({
+    companyId,
+    userId: Number(req.user.id),
+    priceId: req.params.id,
+    dados: req.body || {}
+  });
+  try {
+    criados.forEach(a =>
+      getIO()
+        .to(`company-${companyId}-mainchannel`)
+        .emit(`company-${companyId}-usedDevice`, { action: "update", id: a.id })
+    );
+  } catch {
+    // Sem socket a gravação vale; quem está com a tela aberta vê no F5.
+  }
+  const admin = req.user.profile === "admin";
+  return res.json({ criados: criados.map(a => serializar(a, admin)) });
 };
 
 export const suggestion = async (req: Request, res: Response): Promise<Response> => {

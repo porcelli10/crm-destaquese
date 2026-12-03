@@ -219,7 +219,7 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo, condicao = "usado" 
           : "Comprar aparelho usado"}
       </DialogTitle>
       <DialogContent dividers>
-        {!novo && <div className={classes.secao}>1. Vendedor (quem entrega o aparelho)</div>}
+        {!novo && <div className={classes.secao}>1. Vendedor (opcional — preencha para gerar o termo de aquisição)</div>}
         {!novo && (
         <Grid container spacing={1}>
           <Grid item xs={12}>
@@ -229,7 +229,7 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo, condicao = "usado" 
             />
           </Grid>
           <Grid item xs={12} sm={8}>
-            <TextField label="Nome completo" value={form.sellerName} onChange={muda("sellerName")} variant="outlined" margin="dense" fullWidth required />
+            <TextField label="Nome completo" value={form.sellerName} onChange={muda("sellerName")} variant="outlined" margin="dense" fullWidth />
           </Grid>
           <Grid item xs={12} sm={4}>
             <TextField label="CPF" value={form.sellerDocument} onChange={muda("sellerDocument")} variant="outlined" margin="dense" fullWidth />
@@ -280,13 +280,12 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo, condicao = "usado" 
           )}
           <Grid item xs={12} sm={6}>
             <TextField
-              label={`${comImei ? "IMEI 1" : "Número de série"}${novo ? " (opcional)" : ""}`}
+              label={`${comImei ? "IMEI 1" : "Número de série"} (opcional)`}
               value={form.imei1}
               onChange={muda("imei1")}
               variant="outlined"
               margin="dense"
               fullWidth
-              required={!novo}
               error={Boolean(imeiSuspeito)}
               helperText={
                 imeiSuspeito

@@ -381,7 +381,7 @@ const UsedDeviceDetail = ({ open, onClose, aparelho, onAtualizado, onEditar, onV
         )}
       </DialogContent>
       <DialogActions style={{ flexWrap: "wrap", gap: 4 }}>
-        {aparelho.condition !== "novo" && (
+        {aparelho.condition !== "novo" && aparelho.sellerName && (
           <Button startIcon={<PictureAsPdfOutlinedIcon />} onClick={() => termo("compra")}>Termo de aquisição</Button>
         )}
         {aparelho.status === "vendido" && (

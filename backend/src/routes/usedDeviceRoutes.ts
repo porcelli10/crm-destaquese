@@ -32,6 +32,7 @@ usedDeviceRoutes.post(
   DevicePriceController.importSpreadsheet
 );
 usedDeviceRoutes.put("/used-devices/price-table/:kind", isAuth, DevicePriceController.saveKind);
+usedDeviceRoutes.post("/used-devices/price-table/:id/stock", isAuth, DevicePriceController.addToStock);
 usedDeviceRoutes.get("/used-devices/price-suggestion", isAuth, DevicePriceController.suggestion);
 
 // Para o agente de IA: o que está disponível, com preço, parcelas e troca.
