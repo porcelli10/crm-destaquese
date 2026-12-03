@@ -17,7 +17,7 @@ jest.mock("../../../models/Ticket", () => ({
 }));
 jest.mock("../../../models/TicketValueHistory", () => ({
   __esModule: true,
-  default: { create: jest.fn().mockResolvedValue({}) }
+  default: { create: jest.fn().mockResolvedValue({}), findOne: jest.fn().mockResolvedValue(null) }
 }));
 jest.mock("../../../models/Tag", () => ({
   __esModule: true,

@@ -56,6 +56,7 @@ ticketRoutes.post("/kanban/cards", isAuth, TicketController.kanbanCard);
 
 ticketRoutes.get("/kanban/tickets/:ticketId/value-history", isAuth, TicketController.kanbanValueHistory);
 ticketRoutes.put("/kanban/tickets/:ticketId/value", isAuth, TicketController.setKanbanValue);
+ticketRoutes.delete("/kanban/tickets/:ticketId/value-history/:historyId", isAuth, TicketController.desfazerVendaNova);
 
 ticketRoutes.put("/kanban/tickets/:ticketId/column", isAuth, TicketController.setKanbanColumn);
 // Botão "Registrar presença" do card em agendamento (02/12/2026).

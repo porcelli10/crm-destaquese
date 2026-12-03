@@ -555,12 +555,16 @@ const CardDetailsModal = ({
       } else if (novaVenda) {
         toast.success("Nova venda lançada.");
       }
-      if (novaVenda) setValorInput("");
+      // Campo limpo depois de QUALQUER lançamento (2026-12-03): no primeiro
+      // valor ele ficava com o número, o botão virava "Lançar venda" e o
+      // segundo clique somava a mesma venda (Jeferson, Empresa 1: 799 → 1.598).
+      setValorInput("");
+      setModoValor(MODO_NOVA);
       setVersaoDoValor((v) => v + 1);
       onValueSaved && onValueSaved(data);
       notify();
     } catch (err) {
-      toast.error("Não foi possível salvar o valor.");
+      toastError(err);
     } finally {
       setSalvandoValor(false);
     }
@@ -859,7 +863,15 @@ const CardDetailsModal = ({
 
             <Secao titulo="Histórico">
               <Campo label="Vendas">
-                <HistoricoDeValor ticketId={ticketId} versao={versaoDoValor} />
+                <HistoricoDeValor
+                  ticketId={ticketId}
+                  versao={versaoDoValor}
+                  onDesfeito={(data) => {
+                    setFull((prev) => (prev ? { ...prev, value: data?.value ?? prev.value } : prev));
+                    setVersaoDoValor((v) => v + 1);
+                    notify();
+                  }}
+                />
               </Campo>
               {/*
                 Historico do lead: etapas, aceite, transferencia, finalizacao,

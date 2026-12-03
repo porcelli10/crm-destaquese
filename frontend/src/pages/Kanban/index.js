@@ -1039,7 +1039,7 @@ const Kanban = () => {
       }
       await fetchTickets(jsonString);
     } catch (err) {
-      toast.error("Não foi possível salvar o valor.");
+      toastError(err);
     } finally {
       setSavingValue(false);
     }

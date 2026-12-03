@@ -13,6 +13,7 @@ import TicketValueHistory from "../../models/TicketValueHistory";
 import { dataDaVenda } from "../../helpers/dataDaVenda";
 import RegistrarComissaoDaVendaService from "./RegistrarComissaoDaVendaService";
 import { TipoDoValor } from "../../helpers/tipoDoValor";
+import { ehVendaRepetida } from "../../helpers/vendaRepetida";
 
 interface Request {
   ticketId: number | string;
@@ -117,6 +118,22 @@ const SetKanbanValueServiceInterno = async ({
   const somando = novaVenda && anterior > 0;
   if (somando && digitado <= 0) {
     throw new AppError("Informe o valor da nova venda.", 400);
+  }
+  // Mesmo valor do último lançamento, segundos depois: é o clique repetido da
+  // tela, não o cliente voltando (ver helpers/vendaRepetida). A O.S. tem a
+  // própria trava (índice único por O.S.).
+  if (somando && !serviceOrderId) {
+    const ultimo = await TicketValueHistory.findOne({
+      where: { ticketId: ticket.id, companyId },
+      order: [["id", "DESC"]],
+      raw: true
+    });
+    if (ehVendaRepetida(ultimo as any, digitado)) {
+      throw new AppError(
+        "Esta venda acabou de ser lançada neste card. Se o cliente comprou de novo, lance daqui a 2 minutos.",
+        409
+      );
+    }
   }
   const novo = somando ? Math.round((anterior + digitado) * 100) / 100 : digitado;
 

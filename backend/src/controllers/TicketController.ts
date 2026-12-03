@@ -242,6 +242,25 @@ export const kanbanValueHistory = async (
   );
 };
 
+// DELETE /kanban/tickets/:ticketId/value-history/:historyId — desfaz uma
+// "Nova venda" lançada por engano (2026-12-03).
+export const desfazerVendaNova = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { ticketId, historyId } = req.params;
+  const { companyId, profile } = req.user;
+  const DesfazerVendaNovaService = (await import("../services/TicketServices/DesfazerVendaNovaService")).default;
+  const { ticket, valorDesfeito } = await DesfazerVendaNovaService({
+    ticketId,
+    companyId,
+    historyId,
+    actionUserId: Number(req.user.id) || null,
+    ehAdmin: profile === "admin"
+  });
+  return res.status(200).json({ ticketId: ticket.id, value: ticket.value, valorDesfeito });
+};
+
 // PUT /kanban/tickets/:ticketId/value — define o valor do negócio do card
 export const setKanbanValue = async (
   req: Request,
