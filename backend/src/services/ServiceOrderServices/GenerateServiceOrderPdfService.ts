@@ -4,7 +4,7 @@ import PDFDocument from "pdfkit";
 import { format } from "date-fns";
 import ServiceOrder from "../../models/ServiceOrder";
 import Company from "../../models/Company";
-import { statusLabel } from "./serviceOrderStatus";
+import { rotuloDaOs } from "./serviceOrderStatus";
 import { normalizarTipoDeOs } from "./tipoDaOs";
 import { toNumber } from "./helpers";
 import ShowServiceOrderService from "./ShowServiceOrderService";
@@ -396,7 +396,7 @@ const desenharFolhaUnica = (
     .fontSize(7.5)
     .fillColor(GRAY)
     .text(
-      `Aberta em ${formatDate(so.openedAt || so.createdAt)}   ·   Situação: ${statusLabel(so.status)}`,
+      `Aberta em ${formatDate(so.openedAt || so.createdAt)}   ·   Situação: ${rotuloDaOs(so as any)}`,
       M,
       56,
       { width: W - LARGURA_DIREITA - 10, ...umaLinha() }
@@ -825,7 +825,7 @@ export const renderServiceOrderPdf = async (
       .text(
         `Aberta em ${formatDate(
           serviceOrder.openedAt || serviceOrder.createdAt
-        )}   ·   Situação: ${statusLabel(serviceOrder.status)}`,
+        )}   ·   Situação: ${rotuloDaOs(serviceOrder as any)}`,
         left,
         56,
         { width: pageWidth, align: "right" }
@@ -862,7 +862,7 @@ export const renderServiceOrderPdf = async (
         58,
         { width: pageWidth }
       )
-      .text(`Situação: ${statusLabel(serviceOrder.status)}`, left, 58, {
+      .text(`Situação: ${rotuloDaOs(serviceOrder as any)}`, left, 58, {
         width: pageWidth,
         align: "right"
       });

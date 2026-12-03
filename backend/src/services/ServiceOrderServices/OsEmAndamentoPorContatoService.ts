@@ -1,3 +1,4 @@
+import ServiceOrderSituation from "../../models/ServiceOrderSituation";
 import { Op } from "sequelize";
 import ServiceOrder from "../../models/ServiceOrder";
 import { STATUS_QUE_ENCERRAM } from "./serviceOrderStatus";
@@ -14,6 +15,8 @@ export interface ResumoDaOs {
   id: number;
   number: number;
   status: string;
+  /** Situação da empresa (2026-12-03), quando a O.S. está numa. */
+  situacao: { nome: string; cor: string } | null;
   equipmentType: string | null;
   brand: string | null;
   model: string | null;
@@ -59,6 +62,7 @@ const OsEmAndamentoPorContatoService = async (
       contactId: { [Op.in]: ids },
       status: { [Op.notIn]: STATUS_QUE_ENCERRAM }
     },
+    include: [{ model: ServiceOrderSituation, as: "situation", attributes: ["id", "name", "color"] }],
     attributes: [
       "id",
       "number",
@@ -84,6 +88,9 @@ const OsEmAndamentoPorContatoService = async (
       id: os.id,
       number: os.number,
       status: os.status,
+      situacao: (os as any).situation
+        ? { nome: (os as any).situation.name, cor: (os as any).situation.color }
+        : null,
       equipmentType: os.equipmentType || null,
       brand: os.brand || null,
       model: os.model || null,

@@ -44,9 +44,9 @@ import AddAPhotoOutlinedIcon from "@material-ui/icons/AddAPhotoOutlined";
 import CloseIcon from "@material-ui/icons/Close";
 import toastError from "../../errors/toastError";
 import {
-  SERVICE_ORDER_STATUSES,
-  statusLabel,
   formatMoney,
+  fetchSituacoes,
+  opcoesDeSituacao,
   openServiceOrderPdf,
   fetchNotifiedStatuses,
   enviarOrdemDeServico,
@@ -166,6 +166,8 @@ const CAMPOS_DO_ENDERECO = [
 
 const emptyOrder = {
   status: "aberto",
+  // Situação criada pela empresa (2026-12-03); nula = só a etapa fixa.
+  situationId: null,
   /*
    * O vínculo com o contato do CRM.
    *
@@ -325,6 +327,7 @@ const ServiceOrderModal = ({
   const alinhar = celular ? undefined : " ";
 
   const [order, setOrder] = useState(emptyOrder);
+  const [situacoes, setSituacoes] = useState([]);
   const [checklist, setChecklist] = useState({});
   const [fotos, setFotos] = useState([]);
   // Fotos do reparo: [{ arquivo, status, em, enviada }] (2026-11-30).
@@ -442,6 +445,10 @@ const ServiceOrderModal = ({
     fetchNotifiedStatuses()
       .then(setNotifiedStatuses)
       .catch(() => setNotifiedStatuses([]));
+
+    fetchSituacoes()
+      .then(setSituacoes)
+      .catch(() => setSituacoes([]));
 
     api
       .get("/users", { params: { pageNumber: 1 } })
@@ -718,6 +725,7 @@ const ServiceOrderModal = ({
 
   const buildPayload = () => ({
     ...order,
+    situationId: order.situationId || null,
     contactId: order.contactId || null,
     /*
      * O `customerPhone` vai como foi DIGITADO, de propósito.
@@ -1037,17 +1045,53 @@ const ServiceOrderModal = ({
           <>
             <Grid container spacing={1}>
               <Grid item xs={12} sm={6}>
-                {field("Situação", "status", {
-                  select: true,
-                  helperText: willNotifyCustomer
-                    ? "Ao salvar, o cliente será avisado por WhatsApp."
-                    : undefined,
-                  children: SERVICE_ORDER_STATUSES.map((status) => (
-                    <MenuItem key={status} value={status}>
-                      {statusLabel(status)}
+                {/* Etapa fixa ou situação da empresa (s:<id>, 2026-12-03). A
+                    situação leva a O.S. para a etapa a que equivale. */}
+                <TextField
+                  label="Situação"
+                  select
+                  value={order.situationId ? `s:${order.situationId}` : order.status || "aberto"}
+                  onChange={(e) => {
+                    const v = String(e.target.value);
+                    if (v.startsWith("s:")) {
+                      const sit = situacoes.find((x) => `s:${x.id}` === v);
+                      if (!sit) return;
+                      setOrder((prev) => ({ ...prev, situationId: sit.id, status: sit.baseStatus }));
+                    } else {
+                      setOrder((prev) => ({ ...prev, situationId: null, status: v }));
+                    }
+                  }}
+                  variant="outlined"
+                  margin="dense"
+                  fullWidth
+                  helperText={
+                    willNotifyCustomer
+                      ? "Ao salvar, o cliente será avisado por WhatsApp."
+                      : undefined
+                  }
+                >
+                  {opcoesDeSituacao(situacoes).map((op) => (
+                    <MenuItem
+                      key={op.value}
+                      value={op.value}
+                      style={op.situacao ? { paddingLeft: 32 } : undefined}
+                    >
+                      {op.situacao && (
+                        <span
+                          style={{
+                            display: "inline-block",
+                            width: 10,
+                            height: 10,
+                            borderRadius: "50%",
+                            backgroundColor: op.cor,
+                            marginRight: 8,
+                          }}
+                        />
+                      )}
+                      {op.label}
                     </MenuItem>
-                  )),
-                })}
+                  ))}
+                </TextField>
               </Grid>
               <Grid item xs={12} sm={6}>
                 {field("Previsão de entrega", "deliveryForecast", {

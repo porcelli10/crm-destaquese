@@ -89,6 +89,7 @@ import ChargeDispatch from "../models/ChargeDispatch";
 import GoogleCredential from "../models/GoogleCredential";
 import ServiceOrder from "../models/ServiceOrder";
 import ServiceOrderItem from "../models/ServiceOrderItem";
+import ServiceOrderSituation from "../models/ServiceOrderSituation";
 import Product from "../models/Product";
 import StockMovement from "../models/StockMovement";
 import StockIntegration from "../models/StockIntegration";
@@ -213,6 +214,7 @@ const models = [
   GoogleCredential,
   ServiceOrder,
   ServiceOrderItem,
+  ServiceOrderSituation,
   Product,
   StockMovement,
   StockIntegration,

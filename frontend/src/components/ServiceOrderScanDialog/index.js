@@ -15,8 +15,8 @@ import api from "../../services/api";
 import ServiceOrderEntregaDialog from "../ServiceOrderEntregaDialog";
 import toastError from "../../errors/toastError";
 import {
-  statusLabel,
-  statusColor,
+  rotuloDaOs,
+  corDaOs,
   formatOrderNumber,
 } from "../../helpers/serviceOrders";
 
@@ -173,7 +173,7 @@ const ServiceOrderScanDialog = ({ order, onClose, onOpenOrder, onPrintLabel }) =
         {outras
           .map(
             (o) =>
-              `O.S. ${formatOrderNumber(o.number)} (${statusLabel(o.status)}${
+              `O.S. ${formatOrderNumber(o.number)} (${rotuloDaOs(o)}${
                 o.model || o.brand ? ` · ${[o.brand, o.model].filter(Boolean).join(" ")}` : ""
               })`
           )
@@ -197,8 +197,8 @@ const ServiceOrderScanDialog = ({ order, onClose, onOpenOrder, onPrintLabel }) =
           </Typography>
           <Chip
             size="small"
-            label={statusLabel(order.status)}
-            style={{ backgroundColor: statusColor(order.status), color: "#fff" }}
+            label={rotuloDaOs(order)}
+            style={{ backgroundColor: corDaOs(order), color: "#fff" }}
           />
         </div>
       </DialogTitle>

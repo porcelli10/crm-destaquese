@@ -63,6 +63,8 @@ import ServiceOrderNotificationsModal from "../../components/ServiceOrderNotific
 import ServiceOrderLogoModal from "../../components/ServiceOrderLogoModal";
 import ServiceOrderTvModal from "../../components/ServiceOrderTvModal";
 import TvOutlinedIcon from "@material-ui/icons/TvOutlined";
+import LabelOutlinedIcon from "@material-ui/icons/LabelOutlined";
+import ServiceOrderSituationsModal from "../../components/ServiceOrderSituationsModal";
 import ServiceOrderLabelModal from "../../components/ServiceOrderLabelModal";
 import ServiceOrderScanDialog from "../../components/ServiceOrderScanDialog";
 import ViewWeekOutlinedIcon from "@material-ui/icons/ViewWeekOutlined";
@@ -74,9 +76,10 @@ import toastError from "../../errors/toastError";
 import { SocketContext } from "../../context/Socket/SocketContext";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import {
-  SERVICE_ORDER_STATUSES,
-  statusLabel,
-  statusColor,
+  fetchSituacoes,
+  opcoesDeSituacao,
+  rotuloDaOs,
+  corDaOs,
   formatMoney,
   formatOrderNumber,
   openServiceOrderPdf,
@@ -241,6 +244,9 @@ const ServiceOrders = () => {
   const [logoOpen, setLogoOpen] = useState(false);
   const [tvOpen, setTvOpen] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
+  const [situacoesOpen, setSituacoesOpen] = useState(false);
+  // Situações criadas pela empresa (2026-12-03): entram no filtro da lista.
+  const [situacoes, setSituacoes] = useState([]);
   const [inforosOpen, setInforosOpen] = useState(false);
   const [menuConfig, setMenuConfig] = useState(null);
   // Quando o envio não deu: a frase e o link público, num diálogo.
@@ -305,6 +311,17 @@ const ServiceOrders = () => {
 
   useEffect(() => {
     const socket = socketManager.getSocket(user.companyId);
+
+    const lerSituacoes = () =>
+      fetchSituacoes()
+        .then(setSituacoes)
+        .catch(() => setSituacoes([]));
+    lerSituacoes();
+    // Situação criada, renomeada ou apagada: o filtro e o quadro mudam.
+    socket.on(`company-${user.companyId}-serviceOrderSituation`, () => {
+      lerSituacoes();
+      if (recarregarQuadro.current) recarregarQuadro.current();
+    });
 
     socket.on(`company-${user.companyId}-serviceOrder`, (data) => {
       if (data.action === "create" || data.action === "update") {
@@ -495,6 +512,10 @@ const ServiceOrders = () => {
         onClose={() => setInforosOpen(false)}
       />
 
+      <ServiceOrderSituationsModal
+        open={situacoesOpen}
+        onClose={() => setSituacoesOpen(false)}
+      />
       <ServiceOrderTermsModal
         open={termsOpen}
         onClose={() => setTermsOpen(false)}
@@ -587,9 +608,13 @@ const ServiceOrders = () => {
               className={`${classes.filter} ${esconder}`}
             >
               <MenuItem value="">Todas</MenuItem>
-              {SERVICE_ORDER_STATUSES.map((status) => (
-                <MenuItem key={status} value={status}>
-                  {statusLabel(status)}
+              {opcoesDeSituacao(situacoes).map((op) => (
+                <MenuItem
+                  key={op.value}
+                  value={op.value}
+                  style={op.situacao ? { paddingLeft: 32 } : undefined}
+                >
+                  {op.label}
                 </MenuItem>
               ))}
             </TextField>
@@ -700,6 +725,7 @@ const ServiceOrders = () => {
               >
                 {[
                   [NotificationsActiveIcon, "Avisos ao cliente", "Mensagens automáticas por situação e o template fora da janela de 24h", setNotificationsOpen],
+                  [LabelOutlinedIcon, "Situações", "Crie situações próprias, como Aguardando peça ou Na bancada", setSituacoesOpen],
                   [TvOutlinedIcon, "Modo TV", "Painel das O.S. em andamento para a TV da bancada", setTvOpen],
                   [ImageOutlinedIcon, "Personalizar O.S.", "Logo, cor, fachada, responsável e texto de apresentação", setLogoOpen],
                   [DescriptionOutlinedIcon, "Termos de garantia", "Texto impresso no PDF da O.S.", setTermsOpen],
@@ -931,9 +957,9 @@ const ServiceOrders = () => {
                 <TableCell align="center">
                   <Chip
                     size="small"
-                    label={statusLabel(order.status)}
+                    label={rotuloDaOs(order)}
                     style={{
-                      backgroundColor: statusColor(order.status),
+                      backgroundColor: corDaOs(order),
                       color: "#fff",
                     }}
                   />

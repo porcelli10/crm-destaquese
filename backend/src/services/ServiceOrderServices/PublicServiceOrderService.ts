@@ -1,3 +1,4 @@
+import ServiceOrderSituation from "../../models/ServiceOrderSituation";
 import { randomUUID } from "crypto";
 
 import AppError from "../../errors/AppError";
@@ -5,7 +6,7 @@ import ServiceOrder from "../../models/ServiceOrder";
 import ServiceOrderItem from "../../models/ServiceOrderItem";
 import Company from "../../models/Company";
 import { ShowServiceOrderLogoService } from "./ServiceOrderLogoService";
-import { statusLabel, isValidStatus } from "./serviceOrderStatus";
+import { isValidStatus, rotuloDaOs } from "./serviceOrderStatus";
 import { termoDeGarantia } from "./serviceOrderChecklist";
 import { fotosDaEntrada } from "./GenerateServiceOrderPdfService";
 import { apresentacaoParaPaginaPublica } from "./ApresentacaoDaLojaService";
@@ -92,7 +93,8 @@ const montarVisaoPublica = async (
   return {
     number: serviceOrder.number,
     status: serviceOrder.status,
-    statusLabel: statusLabel(serviceOrder.status),
+    statusLabel: rotuloDaOs(serviceOrder as any),
+    statusColor: (serviceOrder as any).situation?.color || null,
     customerName: serviceOrder.customerName,
     equipmentType: serviceOrder.equipmentType,
     brand: serviceOrder.brand,
@@ -136,7 +138,7 @@ export const showByToken = async (token: string) => {
 
   const serviceOrder = await ServiceOrder.findOne({
     where: { publicToken: token },
-    include: [{ model: ServiceOrderItem, as: "items" }]
+    include: [{ model: ServiceOrderItem, as: "items" }, { model: ServiceOrderSituation, as: "situation", attributes: ["id", "name", "color"] }]
   });
 
   /*

@@ -70,3 +70,11 @@ export const isValidStatus = (status: string): boolean =>
 
 export const statusLabel = (status: string): string =>
   STATUS_LABELS[status] || status;
+
+/**
+ * O nome que a O.S. mostra: a situação da empresa, quando ela está numa
+ * (2026-12-03), senão a etapa fixa. Quem chama precisa ter incluído
+ * `situation` na consulta.
+ */
+export const rotuloDaOs = (os: { status: string; situation?: { name?: string | null } | null }): string =>
+  (os.situation && os.situation.name) || statusLabel(os.status);

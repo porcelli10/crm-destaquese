@@ -108,6 +108,7 @@ describe("OsEmAndamentoPorContatoService", () => {
         "id",
         "model",
         "number",
+        "situacao",
         "status",
         "totalValue"
       ].sort()

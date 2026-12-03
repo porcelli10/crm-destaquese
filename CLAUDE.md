@@ -14273,11 +14273,10 @@ o cartão muda o status. A escolha fica em `localStorage`
   armadilha de "notifications" e "logo".
 - Frontend: `components/ServiceOrderBoard`.
 
-**As colunas NÃO são configuráveis.** São os status de
-`serviceOrderStatus.ts`, que o backend já valida na gravação — não há o que
-criar, renomear ou reordenar. É o oposto do Kanban de atendimentos, onde a
-coluna é uma etiqueta do usuário. Mexer no fluxo é mexer naquele arquivo, e o
-quadro acompanha sozinho.
+**As etapas fixas não são configuráveis**: são os status de
+`serviceOrderStatus.ts`, que o backend valida na gravação. Desde 2026-12-03 a
+empresa pode criar **situações** próprias, que entram como colunas a mais —
+ver "Situações de O.S. criadas pela empresa", logo abaixo.
 
 **Mover um cartão NÃO tem rota própria: usa o `PUT /service-orders/:id` de
 sempre, com `{ status }`.** É o `UpdateServiceOrderService` que carimba o
@@ -14323,6 +14322,37 @@ que é redundante.
 12 testes em `__tests__/ListServiceOrderBoardService.spec.ts`, incluindo um que
 falha se aparecer escrita no serviço do quadro — o sinal de que alguém criou uma
 segunda via da troca de status.
+
+### Situações de O.S. criadas pela empresa (2026-12-03)
+
+Pedido do Fabio: "adicionar Situação" na aba de O.S. Menu ⚙️ da tela de O.S. ›
+**Situações** (só admin; `components/ServiceOrderSituationsModal`). Tabela
+`ServiceOrderSituations` (nome, cor, `baseStatus`, posição) e coluna
+`ServiceOrders.situationId` (SET NULL); regras em
+`ServiceOrderServices/situacoesDaOs.ts`; rotas `/service-order-situations`
+(GET qualquer logado; POST/PUT/DELETE admin; socket
+`company-<id>-serviceOrderSituation`).
+
+- **Cada situação EQUIVALE a uma etapa fixa.** A O.S. guarda as duas coisas:
+  `status` (a etapa, que continua mandando em aviso ao cliente, Caixa, venda,
+  comissão, prazo, lembretes, TV, agente) e `situationId` (o nome que a loja
+  vê). Nenhuma regra que lê `status` precisou mudar.
+- Escolher a situação (`situationId` no PUT) põe a O.S. na etapa dela;
+  mudar só o `status` tira a situação. Situação da MESMA etapa não dispara
+  aviso nem nada — só uma linha no histórico (`statusHistory[].situacao`).
+- **Quadro**: a situação é coluna logo depois da etapa a que equivale (chave
+  `s:<id>`); a coluna da etapa mostra só as O.S. SEM situação.
+- **Filtro** `status=s:<id>`; a etapa fixa ("aprovado") inclui as O.S. das
+  situações dela.
+- **Nome mostrado**: `rotuloDaOs` (backend: PDF, página pública, TV, agente)
+  e `rotuloDaOs`/`corDaOs` (frontend: lista, cartões, conversa, chip do
+  atendimento, ficha, leitor). Quem chama precisa incluir `situation`.
+- Trocar a etapa de uma situação COM O.S. é recusado (mudaria em massa o
+  status e dispararia aviso/Caixa). Apagar devolve as O.S. à etapa. Teto de 30.
+- Avisos ao cliente continuam sendo por etapa (não há aviso por situação).
+
+13 testes em `__tests__/situacoesDaOs.spec.ts` e no
+`ListServiceOrderBoardService.spec.ts`, mais 2 no frontend.
 
 ### Logo da empresa no PDF (2026-07-30)
 

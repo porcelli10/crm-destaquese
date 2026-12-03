@@ -15,8 +15,8 @@ import SendIcon from "@material-ui/icons/Send";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 
 import {
-  statusLabel,
-  statusColor,
+  rotuloDaOs,
+  corDaOs,
   formatMoney,
   formatOrderNumber,
   garantiaRestante,
@@ -180,9 +180,9 @@ const ServiceOrderCards = ({
                 <span className={classes.numero}>{formatOrderNumber(order.number)}</span>
                 <Chip
                   size="small"
-                  label={statusLabel(order.status)}
+                  label={rotuloDaOs(order)}
                   className={classes.situacao}
-                  style={{ backgroundColor: statusColor(order.status) }}
+                  style={{ backgroundColor: corDaOs(order) }}
                 />
                 <span className={classes.valor}>{formatMoney(order.totalValue)}</span>
               </div>

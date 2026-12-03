@@ -10,8 +10,8 @@ import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import ServiceOrderModal from "../ServiceOrderModal";
 import {
-  statusLabel,
-  statusColor,
+  rotuloDaOs,
+  corDaOs,
   formatMoney,
   formatOrderNumber,
 } from "../../helpers/serviceOrders";
@@ -116,9 +116,9 @@ const ContactServiceOrders = ({ contact, ticket }) => {
           </div>
           <Chip
             size="small"
-            label={statusLabel(order.status)}
+            label={rotuloDaOs(order)}
             style={{
-              backgroundColor: statusColor(order.status),
+              backgroundColor: corDaOs(order),
               color: "#fff",
             }}
           />

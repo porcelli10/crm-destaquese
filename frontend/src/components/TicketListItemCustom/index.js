@@ -33,8 +33,8 @@ import VisibilityIcon from "@material-ui/icons/Visibility";
 import DoneAllIcon from "@material-ui/icons/DoneAll";
 import DescriptionOutlinedIcon from "@material-ui/icons/DescriptionOutlined";
 import {
-  statusColor,
-  statusLabel,
+  corDaOs,
+  rotuloDaOs,
   formatOrderNumber,
 } from "../../helpers/serviceOrders";
 import { descricaoDoEquipamento } from "../../helpers/osDoContato";
@@ -735,12 +735,12 @@ const destacarPalavras = (texto, termo) => {
               >
                 <span>
                   <Tag
-                    color={statusColor(ticket.serviceOrder.status)}
+                    color={corDaOs(ticket.serviceOrder)}
                     style={{ gap: 4 }}
                   >
                     <DescriptionOutlinedIcon style={{ fontSize: 12 }} />
                     O.S. {formatOrderNumber(ticket.serviceOrder.number)} ·{" "}
-                    {statusLabel(ticket.serviceOrder.status)}
+                    {rotuloDaOs(ticket.serviceOrder)}
                   </Tag>
                 </span>
               </Tooltip>

@@ -24,7 +24,6 @@ import {
 } from "../QuadroKanban/estilo";
 import {
   statusColor,
-  statusLabel,
   formatMoney,
   formatOrderNumber,
   fetchNotifiedStatuses,
@@ -50,9 +49,9 @@ const useStyles = makeStyles((theme) => ({
  * Quadro das O.S. por status — com o MESMO componente (react-trello) e o
  * mesmo visual do Kanban de atendimentos (`components/QuadroKanban/estilo`).
  *
- * As colunas NÃO são configuráveis: são os status do fluxo, que o backend
- * valida na gravação. Não há o que criar ou renomear aqui — diferente do
- * Kanban de atendimentos, onde a coluna é uma etiqueta do usuário.
+ * As colunas são as etapas fixas do fluxo mais as SITUAÇÕES que a empresa
+ * criou (2026-12-03), cada uma logo depois da etapa a que equivale. Quem
+ * monta a lista é o servidor (`/service-orders/board`).
  *
  * Mover um cartão chama o mesmo `PUT /service-orders/:id` da tela de edição.
  * É ele que carimba o histórico, marca as datas do fluxo e dispara o aviso ao
@@ -145,17 +144,40 @@ const ServiceOrderBoard = ({
   const avisamRef = useRef(avisamCliente);
   avisamRef.current = avisamCliente;
 
-  const mover = async (order, novoStatus) => {
-    if (!order || order.status === novoStatus) return;
+  /*
+   * Cada coluna é uma etapa fixa (chave "aprovado") ou uma situação da
+   * empresa (chave "s:12", 2026-12-03). A situação grava o `situationId` e o
+   * servidor põe a O.S. na etapa a que ela equivale; a etapa fixa grava o
+   * `status` e tira a situação.
+   */
+  const chaveDaOrder = (order) =>
+    order.situationId ? `s:${order.situationId}` : order.status;
 
-    const anterior = order.status;
+  const mover = async (order, chaveDestino) => {
+    if (!order) return;
+    const anterior = chaveDaOrder(order);
+    const destino = colunasRef.current.find((c) => c.key === chaveDestino);
+    if (!destino || anterior === chaveDestino) return;
+
     const valor = Number(order.totalValue) || 0;
+    const movida = {
+      ...order,
+      status: destino.status,
+      situationId: destino.situationId || null,
+      situation: destino.situationId
+        ? { id: destino.situationId, name: destino.label, color: destino.color }
+        : null,
+    };
+    // Só a troca de ETAPA avisa o cliente: situação da mesma etapa não muda
+    // nada para o sistema.
+    const avisa =
+      destino.status !== order.status && avisamRef.current.includes(destino.status);
 
     // Move na tela primeiro: esperar a rede para o cartão sair do lugar faz o
     // arrastar parecer travado.
     setColunas((atuais) =>
       atuais.map((coluna) => {
-        if (coluna.status === anterior) {
+        if (coluna.key === anterior) {
           return {
             ...coluna,
             total: Math.max(0, coluna.total - 1),
@@ -163,12 +185,12 @@ const ServiceOrderBoard = ({
             orders: coluna.orders.filter((o) => o.id !== order.id),
           };
         }
-        if (coluna.status === novoStatus) {
+        if (coluna.key === chaveDestino) {
           return {
             ...coluna,
             total: coluna.total + 1,
             valorTotal: (coluna.valorTotal || 0) + valor,
-            orders: [{ ...order, status: novoStatus }, ...coluna.orders],
+            orders: [movida, ...coluna.orders],
           };
         }
         return coluna;
@@ -176,19 +198,20 @@ const ServiceOrderBoard = ({
     );
 
     try {
-      await api.put(`/service-orders/${order.id}`, { status: novoStatus });
+      await api.put(
+        `/service-orders/${order.id}`,
+        destino.situationId
+          ? { situationId: destino.situationId }
+          : { status: destino.status, situationId: null }
+      );
 
-      if (avisamRef.current.includes(novoStatus)) {
+      if (avisa) {
         toast.info(
-          `O.S. ${formatOrderNumber(order.number)} em "${statusLabel(
-            novoStatus
-          )}". O cliente foi avisado no WhatsApp.`
+          `O.S. ${formatOrderNumber(order.number)} em "${destino.label}". O cliente foi avisado no WhatsApp.`
         );
       } else {
         toast.success(
-          `O.S. ${formatOrderNumber(order.number)} movida para "${statusLabel(
-            novoStatus
-          )}".`
+          `O.S. ${formatOrderNumber(order.number)} movida para "${destino.label}".`
         );
       }
     } catch (err) {
@@ -233,14 +256,14 @@ const ServiceOrderBoard = ({
   const CabecalhoDaColuna = useMemo(
     () => (props) => {
       const coluna =
-        colunasRef.current.find((c) => c.status === props.id) || {};
+        colunasRef.current.find((c) => c.key === props.id) || {};
       const carregadas = (coluna.orders || []).length;
       const total = coluna.total || 0;
       return (
         <div style={{ padding: "4px 2px 8px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <span style={{ fontWeight: 700 }}>{props.title}</span>
-            {avisamRef.current.includes(props.id) && (
+            {avisamRef.current.includes(coluna.status) && (
               <Tooltip title="Mover para esta etapa avisa o cliente no WhatsApp">
                 <NotificationsActiveOutlinedIcon
                   style={{ fontSize: 15, opacity: 0.7, marginLeft: "auto" }}
@@ -479,13 +502,13 @@ const ServiceOrderBoard = ({
   const dados = useMemo(
     () => ({
       lanes: colunas.map((coluna) => ({
-        id: coluna.status,
+        id: coluna.key,
         title: coluna.label,
         label: String(coluna.total),
         cards: coluna.orders.map(montarCard),
         style: {
           backgroundColor: tom.coluna,
-          borderTop: `3px solid ${statusColor(coluna.status)}`,
+          borderTop: `3px solid ${coluna.color || statusColor(coluna.status)}`,
           color: tom.texto,
           // Altura em pixels, medida — ver useAlturaDaColuna.
           ...(alturaColuna
@@ -526,18 +549,19 @@ const ServiceOrderBoard = ({
         open={Boolean(menu.anchor)}
         onClose={fecharMenu}
       >
-        {colunas.map(({ status }) => (
+        {colunas.map(({ key, status, label, situationId }) => (
           <MenuItem
-            key={status}
-            disabled={menu.order?.status === status}
+            key={key}
+            disabled={menu.order ? chaveDaOrder(menu.order) === key : false}
             onClick={() => {
               const order = menu.order;
               fecharMenu();
-              moverRef.current(order, status);
+              moverRef.current(order, key);
             }}
+            style={situationId ? { paddingLeft: 32 } : undefined}
           >
-            {statusLabel(status)}
-            {avisamCliente.includes(status) && (
+            {label}
+            {avisamCliente.includes(status) && menu.order?.status !== status && (
               <Tooltip title="Avisa o cliente no WhatsApp">
                 <NotificationsActiveOutlinedIcon
                   style={{ fontSize: 14, marginLeft: 6, opacity: 0.7 }}

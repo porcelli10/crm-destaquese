@@ -1,9 +1,10 @@
+import ServiceOrderSituation from "../../models/ServiceOrderSituation";
 import { Op, literal } from "sequelize";
 import Contact from "../../models/Contact";
 import ServiceOrder from "../../models/ServiceOrder";
 import { brazilianNumberVariants, comDdiDoBrasil } from "../../helpers/numeroBrasileiro";
 import { numeroDaOs, soDigitos } from "../../helpers/osDoMapos";
-import { statusLabel } from "./serviceOrderStatus";
+import { rotuloDaOs } from "./serviceOrderStatus";
 import { linkPublicoDaOs } from "./valoresDaOs";
 
 /**
@@ -48,7 +49,7 @@ const MAXIMO_NA_LISTA = 5;
  */
 const paraOAgente = (os: ServiceOrder): OsDoCrmParaOAgente => ({
   numero: os.number,
-  status: statusLabel(os.status),
+  status: rotuloDaOs(os),
   equipamento:
     [os.equipmentType, os.brand, os.model].filter(Boolean).join(" · ") || null,
   problema: os.reportedIssue || null,
@@ -131,6 +132,7 @@ const ConsultarOsDoCrmService = async ({
         peloTelefoneDigitado
       ]
     },
+    include: [{ model: ServiceOrderSituation, as: "situation", attributes: ["id", "name", "color"] }],
     order: [["number", "DESC"]]
   });
 

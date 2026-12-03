@@ -1,3 +1,4 @@
+import ServiceOrderSituation from "../../models/ServiceOrderSituation";
 import { buildServiceOrderWhere } from "./serviceOrderFilters";
 import ServiceOrder from "../../models/ServiceOrder";
 import ServiceOrderItem from "../../models/ServiceOrderItem";
@@ -81,6 +82,11 @@ const ListServiceOrdersService = async ({
         model: User,
         as: "technician",
         attributes: ["id", "name"]
+      },
+      {
+        model: ServiceOrderSituation,
+        as: "situation",
+        attributes: ["id", "name", "color", "baseStatus"]
       }
     ]
   });

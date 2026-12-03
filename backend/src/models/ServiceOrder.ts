@@ -17,6 +17,7 @@ import Contact from "./Contact";
 import Ticket from "./Ticket";
 import User from "./User";
 import ServiceOrderItem from "./ServiceOrderItem";
+import ServiceOrderSituation from "./ServiceOrderSituation";
 
 @Table({ tableName: "ServiceOrders" })
 class ServiceOrder extends Model<ServiceOrder> {
@@ -204,6 +205,15 @@ class ServiceOrder extends Model<ServiceOrder> {
 
   @BelongsTo(() => User, "technicianId")
   technician: User;
+
+  // Situação criada pela empresa (2026-12-03). Equivale ao `status`, que
+  // continua mandando em todas as regras; nulo = só a etapa fixa.
+  @ForeignKey(() => ServiceOrderSituation)
+  @Column
+  situationId: number;
+
+  @BelongsTo(() => ServiceOrderSituation, "situationId")
+  situation: ServiceOrderSituation;
 
   /*
    * Comissão do técnico (2026-11-25): FOTOGRAFIA gravada quando a O.S. é

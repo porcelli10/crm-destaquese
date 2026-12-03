@@ -6,6 +6,9 @@ jest.mock("../../../models/ServiceOrder", () => ({
 jest.mock("../../../models/ServiceOrderItem", () => ({ __esModule: true, default: {} }));
 jest.mock("../../../models/Contact", () => ({ __esModule: true, default: {} }));
 jest.mock("../../../models/User", () => ({ __esModule: true, default: {} }));
+jest.mock("../../../models/ServiceOrderSituation", () => ({ __esModule: true, default: {} }));
+const mockSituacoes = jest.fn().mockResolvedValue([]);
+jest.mock("../situacoesDaOs", () => ({ listarSituacoes: (...a: any[]) => mockSituacoes(...a) }));
 
 import { Op } from "sequelize";
 
@@ -190,5 +193,26 @@ describe("o quadro não grava nada", () => {
     // implementações da troca de status — e o teste avisa.
     expect((ServiceOrder as any).update).toBeUndefined();
     expect((ServiceOrder as any).create).toBeUndefined();
+  });
+});
+
+describe("situações da empresa no quadro (2026-12-03)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mock(ServiceOrder.findAndCountAll).mockResolvedValue({ count: 0, rows: [] });
+    mock(ServiceOrder.sum).mockResolvedValue(0);
+  });
+
+  it("entra logo depois da etapa a que equivale, e cada coluna busca só as dela", async () => {
+    mockSituacoes.mockResolvedValueOnce([{ id: 7, name: "Aguardando peça", color: "#ff0000", baseStatus: "aprovado" }]);
+    const { columns } = await ListServiceOrderBoardService({ companyId: COMPANY });
+    const chaves = columns.map(c => c.key);
+    expect(chaves.indexOf("s:7")).toBe(chaves.indexOf("aprovado") + 1);
+    const sit = columns.find(c => c.key === "s:7")!;
+    expect(sit).toMatchObject({ status: "aprovado", situationId: 7, label: "Aguardando peça", color: "#ff0000" });
+
+    const wheres = mock(ServiceOrder.findAndCountAll).mock.calls.map(c => c[0].where);
+    expect(wheres).toContainEqual(expect.objectContaining({ status: "aprovado", situationId: null }));
+    expect(wheres).toContainEqual(expect.objectContaining({ status: "aprovado", situationId: 7 }));
   });
 });

@@ -15,8 +15,8 @@ import ServiceOrderModal from "../ServiceOrderModal";
 import ServiceOrderSendResult from "../ServiceOrderSendResult";
 import Tag from "../Tag";
 import {
-  statusColor,
-  statusLabel,
+  corDaOs,
+  rotuloDaOs,
   formatMoney,
   formatOrderNumber,
   enviarOrdemDeServico,
@@ -282,7 +282,7 @@ const TicketServiceOrderPanel = ({ contact, ticket, onVerHistorico, onCarregou }
           <span className={classes.numero}>
             O.S. #{formatOrderNumber(os.number)}
           </span>
-          <Tag color={statusColor(os.status)}>{statusLabel(os.status)}</Tag>
+          <Tag color={corDaOs(os)}>{rotuloDaOs(os)}</Tag>
         </div>
 
         {outras > 0 && (

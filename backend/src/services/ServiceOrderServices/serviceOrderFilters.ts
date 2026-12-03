@@ -190,8 +190,19 @@ export const buildServiceOrderWhere = ({
       .map(s => s.trim())
       .filter(Boolean);
 
-    if (statuses.length) {
-      where.status = { [Op.in]: statuses };
+    // "s:<id>" é uma situação da empresa (2026-12-03); o resto, etapa fixa.
+    // A etapa fixa inclui as O.S. que estão numa situação equivalente a ela.
+    const situacoes = statuses
+      .filter(s => /^s:\d+$/.test(s))
+      .map(s => Number(s.slice(2)));
+    const etapas = statuses.filter(s => !s.startsWith("s:"));
+
+    if (etapas.length && situacoes.length) {
+      e.push({ [Op.or]: [{ status: { [Op.in]: etapas } }, { situationId: { [Op.in]: situacoes } }] });
+    } else if (etapas.length) {
+      where.status = { [Op.in]: etapas };
+    } else if (situacoes.length) {
+      where.situationId = { [Op.in]: situacoes };
     }
   }
 

@@ -5,6 +5,7 @@ import Contact from "../../models/Contact";
 import Ticket from "../../models/Ticket";
 import User from "../../models/User";
 import { isValidStatus, osTemDataDeSaidaObrigatoria } from "./serviceOrderStatus";
+import { resolverSituacao } from "./situacoesDaOs";
 import { gerarToken } from "./PublicServiceOrderService";
 import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
 import { normalizarTipoDeOs, paraBooleano } from "./tipoDaOs";
@@ -156,7 +157,9 @@ const CreateServiceOrderService = async ({
   data.filmApplied = paraBooleano(data.filmApplied);
 
   const user = userId ? await User.findByPk(userId) : null;
-  const status = data.status || "aberto";
+  // Situação da empresa: a O.S. nasce na etapa a que ela equivale.
+  const situacao = await resolverSituacao(companyId, (data as any).situationId);
+  const status = situacao?.status || data.status || "aberto";
 
   let serviceOrder: ServiceOrder;
 
@@ -171,6 +174,7 @@ const CreateServiceOrderService = async ({
         ticketId: ticketId || null,
         contactId: resolvedContactId || null,
         status,
+        situationId: situacao?.situationId || null,
         customerName,
         customerPhone,
         discount: toNumber(data.discount),
@@ -189,7 +193,8 @@ const CreateServiceOrderService = async ({
         statusHistory: appendStatusHistory(null, {
           status,
           userId,
-          userName: user?.name || openedByName
+          userName: user?.name || openedByName,
+          situacao: situacao?.nome || null
         })
       } as any);
       break;

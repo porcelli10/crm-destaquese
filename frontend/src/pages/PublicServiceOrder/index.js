@@ -244,7 +244,7 @@ const PublicServiceOrder = () => {
           </div>
           <span
             className={classes.selo}
-            style={{ backgroundColor: statusColor(os.status) }}
+            style={{ backgroundColor: os.statusColor || statusColor(os.status) }}
           >
             {os.statusLabel || statusLabel(os.status)}
           </span>

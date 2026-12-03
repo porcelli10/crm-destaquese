@@ -1,3 +1,4 @@
+import ServiceOrderSituation from "../../models/ServiceOrderSituation";
 import { Op } from "sequelize";
 
 import AppError from "../../errors/AppError";
@@ -19,7 +20,7 @@ import {
   ShowServiceOrderColorService,
   ShowServiceOrderLogoService
 } from "./ServiceOrderLogoService";
-import { STATUS_QUE_ENCERRAM, statusLabel } from "./serviceOrderStatus";
+import { STATUS_QUE_ENCERRAM, rotuloDaOs } from "./serviceOrderStatus";
 import { entradaNoStatus, ShowLembretesService } from "./lembretesDaOs";
 
 /**
@@ -144,7 +145,10 @@ export const PainelTvPorTokenService = async (
         "statusHistory",
         "updatedAt"
       ],
-      include: [{ model: User, as: "technician", attributes: ["id", "name"] }],
+      include: [
+        { model: User, as: "technician", attributes: ["id", "name"] },
+        { model: ServiceOrderSituation, as: "situation", attributes: ["id", "name", "color"] }
+      ],
       order: [["number", "ASC"]],
       // Lê um pouco além do teto: a ordenação por destaque é feita aqui, e
       // cortar no banco pelo número esconderia uma O.S. vencida recente.
@@ -158,7 +162,7 @@ export const PainelTvPorTokenService = async (
     id: os.id,
     numero: os.number,
     status: os.status,
-    situacao: statusLabel(os.status),
+    situacao: rotuloDaOs(os as any),
     equipamento: equipamentoDaOs(os),
     prazo: diaDaPrevisao(os.deliveryForecast),
     diasParaPrazo: diasAtePrevisao(os.deliveryForecast, agora),

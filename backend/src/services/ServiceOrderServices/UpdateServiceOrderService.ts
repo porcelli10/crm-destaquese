@@ -3,6 +3,7 @@ import ServiceOrder from "../../models/ServiceOrder";
 import ServiceOrderItem from "../../models/ServiceOrderItem";
 import User from "../../models/User";
 import { isValidStatus, osTemDataDeSaidaObrigatoria } from "./serviceOrderStatus";
+import { resolverSituacao } from "./situacoesDaOs";
 import NotifyServiceOrderStatusService from "./NotifyServiceOrderStatusService";
 import agendarAgendaDaPrevisao, { retratoDaOs } from "./AgendaDaPrevisaoService";
 import { ShowLembretesService, diaDaPrevisao, ehDiaUtilCivil } from "./lembretesDaOs";
@@ -115,6 +116,22 @@ const UpdateServiceOrderService = async ({
     payload.filmApplied = paraBooleano(payload.filmApplied);
   }
 
+  /*
+   * Situação da empresa (2026-12-03): escolher uma põe a O.S. na etapa a que
+   * ela equivale; mudar só o status (o quadro, o seletor de etapa fixa) tira
+   * a situação. O `status` continua sendo o que manda em todo o resto.
+   */
+  const situacao = await resolverSituacao(companyId, data.situationId);
+  if (situacao) {
+    payload.situationId = situacao.situationId;
+    if (situacao.status) payload.status = situacao.status;
+  } else if (payload.status !== undefined && payload.status !== serviceOrder.status) {
+    payload.situationId = null;
+  }
+  const situacaoMudou =
+    payload.situationId !== undefined &&
+    (payload.situationId || null) !== (serviceOrder.situationId || null);
+
   const statusChanged =
     payload.status !== undefined && payload.status !== serviceOrder.status;
 
@@ -138,14 +155,18 @@ const UpdateServiceOrderService = async ({
     }
   }
 
-  if (statusChanged) {
+  if (statusChanged || situacaoMudou) {
     const user = userId ? await User.findByPk(userId) : null;
 
     payload.statusHistory = appendStatusHistory(serviceOrder.statusHistory, {
-      status: payload.status,
+      status: payload.status !== undefined ? payload.status : serviceOrder.status,
       userId,
-      userName: user?.name
+      userName: user?.name,
+      situacao: situacao?.nome || null
     });
+  }
+
+  if (statusChanged) {
 
     // A régua de lembretes conta as casas DO STATUS: mudou, recomeça do zero
     // (e quem saiu de "concluído" deixa de estar abandonado).

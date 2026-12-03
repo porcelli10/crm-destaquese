@@ -8,7 +8,7 @@ import { makeStyles } from "@material-ui/core/styles";
 
 import api from "../../services/api";
 import Tag from "../Tag";
-import { statusLabel } from "../../helpers/serviceOrders";
+import { rotuloDaOs } from "../../helpers/serviceOrders";
 import { prazoCurto } from "../../helpers/tarefas";
 
 // Sob demanda pelo mesmo motivo do TaskItem: o modal do card importa a lista
@@ -167,7 +167,7 @@ const ClientSummary = ({ contactId }) => {
         <>
           <div className={classes.rotulo}>O.S. em andamento</div>
           <span>
-            O.S. {String(os.number).padStart(4, "0")} · {statusLabel(os.status)}
+            O.S. {String(os.number).padStart(4, "0")} · {rotuloDaOs(os)}
             {aparelho ? ` · ${aparelho}` : ""}
             {os.emAndamento > 1 ? ` (+${os.emAndamento - 1})` : ""}
           </span>

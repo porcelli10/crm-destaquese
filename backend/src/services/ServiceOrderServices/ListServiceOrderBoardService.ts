@@ -8,6 +8,8 @@ import {
   statusLabel
 } from "./serviceOrderStatus";
 import { buildServiceOrderWhere, PRAZOS } from "./serviceOrderFilters";
+import ServiceOrderSituation from "../../models/ServiceOrderSituation";
+import { listarSituacoes } from "./situacoesDaOs";
 
 interface Request {
   companyId: number;
@@ -22,7 +24,12 @@ interface Request {
 }
 
 export interface ColunaDoQuadro {
+  /** "aberto" para a etapa fixa; "s:12" para a situação 12 da empresa. */
+  key: string;
   status: string;
+  /** Nulo = a etapa fixa (só as O.S. SEM situação); id = a situação da empresa. */
+  situationId: number | null;
+  color: string | null;
   label: string;
   total: number;
   // Soma de totalValue da coluna INTEIRA, não só das que vieram no limite —
@@ -89,14 +96,39 @@ const ListServiceOrderBoardService = async ({
     prazo
   });
 
+  /*
+   * Situações da empresa (2026-12-03) entram logo depois da etapa fixa a que
+   * equivalem. A coluna da etapa fixa mostra só as O.S. SEM situação; cada
+   * situação mostra as dela. Assim nenhuma O.S. aparece em duas colunas.
+   */
+  const situacoes = await listarSituacoes(companyId);
+  const definicoes: { key: string; status: string; situacao: ServiceOrderSituation | null }[] = [];
+  SERVICE_ORDER_STATUSES.forEach(status => {
+    definicoes.push({ key: status, status, situacao: null });
+    situacoes
+      .filter(s => s.baseStatus === status)
+      .forEach(s => definicoes.push({ key: `s:${s.id}`, status, situacao: s }));
+  });
+
   const columns = await Promise.all(
-    SERVICE_ORDER_STATUSES.map(async status => {
+    definicoes.map(async ({ key, status, situacao }) => {
+      const cabecalho = {
+        key,
+        status,
+        situationId: situacao ? situacao.id : null,
+        color: situacao ? situacao.color : null,
+        label: situacao ? situacao.name : statusLabel(status)
+      };
       // Com filtro de prazo, a O.S. encerrada não conta: uma entregue com a
       // previsão no passado não está "vencida". A coluna aparece vazia.
       if (prazo && PRAZOS.includes(prazo as any) && STATUS_QUE_ENCERRAM.includes(status)) {
-        return { status, label: statusLabel(status), total: 0, valorTotal: 0, orders: [] };
+        return { ...cabecalho, total: 0, valorTotal: 0, orders: [] };
       }
-      const where = { ...(base as any), status };
+      const where = {
+        ...(base as any),
+        status,
+        situationId: situacao ? situacao.id : null
+      };
       const [{ count, rows }, soma] = await Promise.all([
         ServiceOrder.findAndCountAll({
           where,
@@ -108,15 +140,15 @@ const ListServiceOrderBoardService = async ({
           include: [
             { model: ServiceOrderItem, as: "items" },
             { model: Contact, as: "contact", attributes: ["id", "name", "number"] },
-            { model: User, as: "user", attributes: ["id", "name"] }
+            { model: User, as: "user", attributes: ["id", "name"] },
+            { model: ServiceOrderSituation, as: "situation", attributes: ["id", "name", "color", "baseStatus"] }
           ]
         }),
         ServiceOrder.sum("totalValue", { where })
       ]);
 
       return {
-        status,
-        label: statusLabel(status),
+        ...cabecalho,
         total: count,
         valorTotal: Number(soma) || 0,
         orders: rows

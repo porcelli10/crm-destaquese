@@ -1,5 +1,6 @@
 import ServiceOrder from "../../models/ServiceOrder";
 import ServiceOrderItem from "../../models/ServiceOrderItem";
+import ServiceOrderSituation from "../../models/ServiceOrderSituation";
 import Contact from "../../models/Contact";
 import Ticket from "../../models/Ticket";
 import User from "../../models/User";
@@ -134,6 +135,12 @@ export const serviceOrderIncludes = [
     model: User,
     as: "conferidoPor",
     attributes: ["id", "name"]
+  },
+  // Situação criada pela empresa (2026-12-03).
+  {
+    model: ServiceOrderSituation,
+    as: "situation",
+    attributes: ["id", "name", "color", "baseStatus"]
   }
 ];
 
@@ -174,7 +181,7 @@ export const formatServiceOrderNumber = (number: number | string): string =>
 
 export const appendStatusHistory = (
   current: string | null,
-  entry: { status: string; userId?: number; userName?: string }
+  entry: { status: string; userId?: number; userName?: string; situacao?: string | null }
 ): string => {
   let history: any[] = [];
   try {
@@ -188,7 +195,9 @@ export const appendStatusHistory = (
     status: entry.status,
     at: new Date().toISOString(),
     userId: entry.userId || null,
-    userName: entry.userName || null
+    userName: entry.userName || null,
+    // Nome da situação da empresa, quando a O.S. foi para uma (2026-12-03).
+    ...(entry.situacao ? { situacao: entry.situacao } : {})
   });
 
   return JSON.stringify(history);

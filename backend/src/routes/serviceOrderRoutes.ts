@@ -5,9 +5,17 @@ import uploadConfig from "../config/upload";
 
 import * as ServiceInvoiceController from "../controllers/ServiceInvoiceController";
 import * as ServiceOrderController from "../controllers/ServiceOrderController";
+import * as ServiceOrderSituationController from "../controllers/ServiceOrderSituationController";
 
 const serviceOrderRoutes = express.Router();
 const upload = multer(uploadConfig);
+
+// Situações criadas pela empresa (2026-12-03). Caminho próprio, fora de
+// "/service-orders/:id".
+serviceOrderRoutes.get("/service-order-situations", isAuth, ServiceOrderSituationController.index);
+serviceOrderRoutes.post("/service-order-situations", isAuth, ServiceOrderSituationController.store);
+serviceOrderRoutes.put("/service-order-situations/:id", isAuth, ServiceOrderSituationController.update);
+serviceOrderRoutes.delete("/service-order-situations/:id", isAuth, ServiceOrderSituationController.remove);
 
 serviceOrderRoutes.get(
   "/service-orders/statuses",

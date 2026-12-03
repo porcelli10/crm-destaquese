@@ -48,6 +48,44 @@ export const fetchNotifiedStatuses = async () => {
 
 export const statusColor = (status) => STATUS_COLORS[status] || "#6B7280";
 
+/*
+ * Situações criadas pela empresa (2026-12-03). Cada uma equivale a uma etapa
+ * fixa (`baseStatus`); a O.S. guarda o `status` (a etapa) e o `situationId`.
+ * Quem mostra o nome usa `rotuloDaOs`/`corDaOs`, que preferem a situação.
+ */
+export const fetchSituacoes = async () => {
+  const { data } = await api.get("/service-order-situations");
+  return Array.isArray(data) ? data : [];
+};
+
+/** Nome que a O.S. mostra: a situação (`situation` ou `situacao` do resumo) ou a etapa fixa. */
+export const rotuloDaOs = (os) =>
+  (os && os.situation && os.situation.name) ||
+  (os && os.situacao && os.situacao.nome) ||
+  statusLabel(os && os.status);
+
+export const corDaOs = (os) =>
+  (os && os.situation && os.situation.color) ||
+  (os && os.situacao && os.situacao.cor) ||
+  statusColor(os && os.status);
+
+/**
+ * Opções do seletor de situação: cada etapa fixa seguida das situações que
+ * equivalem a ela. `value` é a etapa ("aprovado") ou "s:<id>".
+ */
+export const opcoesDeSituacao = (situacoes = []) => {
+  const lista = [];
+  SERVICE_ORDER_STATUSES.forEach((status) => {
+    lista.push({ value: status, label: statusLabel(status), status, situacao: false });
+    situacoes
+      .filter((s) => s.baseStatus === status)
+      .forEach((s) =>
+        lista.push({ value: `s:${s.id}`, label: s.name, status, situacao: true, cor: s.color })
+      );
+  });
+  return lista;
+};
+
 export const formatMoney = (value) => {
   const parsed = parseFloat(value);
   const number = Number.isFinite(parsed) ? parsed : 0;
