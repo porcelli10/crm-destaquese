@@ -2,10 +2,8 @@ import React, { useCallback, useContext, useEffect, useRef, useState } from "rea
 import { toast } from "react-toastify";
 
 import Button from "@material-ui/core/Button";
-import TextField from "@material-ui/core/TextField";
 import Tooltip from "@material-ui/core/Tooltip";
 import Typography from "@material-ui/core/Typography";
-import Autocomplete from "@material-ui/lab/Autocomplete";
 import { makeStyles } from "@material-ui/core/styles";
 import EventAvailableOutlinedIcon from "@material-ui/icons/EventAvailableOutlined";
 import LinkOffOutlinedIcon from "@material-ui/icons/LinkOffOutlined";
@@ -62,8 +60,6 @@ const GoogleCalendarConnect = ({ onChange }) => {
   const [status, setStatus] = useState(null);
   const [conectando, setConectando] = useState(false);
   const [confirmarRemocao, setConfirmarRemocao] = useState(false);
-  const [agendas, setAgendas] = useState([]);
-  const [trocando, setTrocando] = useState(false);
 
   /*
    * O aviso ao pai passa por uma ref, não pela lista de dependências.
@@ -99,47 +95,12 @@ const GoogleCalendarConnect = ({ onChange }) => {
   }, [carregarStatus]);
 
   /*
-   * A lista de agendas da conta, só para quem pode trocar.
-   *
-   * `primary` costuma estar vazia em conta usada só para integração — os
-   * compromissos moram numa agenda de trabalho ou numa compartilhada. Sem poder
-   * escolher, a tela buscaria para sempre na agenda errada.
+   * A escolha da agenda de cada empresa saiu daqui (2026-12-04): a conta Google
+   * é compartilhada entre os clientes, e listar as 80 agendas na aba deixava um
+   * cliente ver e escolher a agenda de outro. Quem atribui a agenda de cada
+   * empresa é o super-admin, na tela central da Empresa 1 (menu Administração ›
+   * Agendas do Google). Aqui a empresa só vê qual é a dela.
    */
-  const conectado = Boolean(status?.conectado);
-  useEffect(() => {
-    if (!conectado || !isAdmin) {
-      setAgendas([]);
-      return undefined;
-    }
-
-    let ativo = true;
-    (async () => {
-      try {
-        const { data } = await api.get("/google-calendar/calendars");
-        if (ativo) setAgendas(data.calendars || []);
-      } catch (err) {
-        if (ativo) setAgendas([]);
-        toastError(err);
-      }
-    })();
-
-    return () => {
-      ativo = false;
-    };
-  }, [conectado, isAdmin]);
-
-  const handleTrocarAgenda = async (calendarId) => {
-    try {
-      setTrocando(true);
-      await api.put("/google-calendar/calendar", { calendarId });
-      // Recarregar avisa a tela, que refaz a busca dos eventos na agenda nova.
-      await carregarStatus();
-    } catch (err) {
-      toastError(err);
-    } finally {
-      setTrocando(false);
-    }
-  };
 
   /*
    * O popup é servido pelo BACKEND (a rota de callback), então é de lá que a
@@ -234,46 +195,14 @@ const GoogleCalendarConnect = ({ onChange }) => {
           agenda do Google, e os agendamentos do CRM continuam como estão.
         </ConfirmationModal>
 
-        {isAdmin && agendas.length > 0 ? (
-          /* Autocomplete, não Select: nesta operação a conta tem 80 agendas
-             (uma por cliente), e uma lista de rolagem sem busca seria inútil. */
-          <Autocomplete
-            className={classes.seletor}
-            size="small"
-            disableClearable
-            options={agendas}
-            getOptionLabel={(agenda) =>
-              /* "(somente leitura)" no rótulo porque a lista vem com
-                 `minAccessRole=reader`: escolher uma agenda que a conta só
-                 consegue ler é legítimo para VER os compromissos, mas marcar
-                 nela devolveria 403 no clique. Medido na conta desta operação:
-                 2 das 87 agendas estão nesse caso. */
-              `${agenda.nome}${agenda.principal ? " (principal)" : ""}${
-                agenda.podeEscrever === false ? " — somente leitura" : ""
-              }`
-            }
-            getOptionSelected={(agenda, valor) => agenda.id === valor?.id}
-            value={
-              agendas.find((a) => a.id === status.calendarId) || agendas[0]
-            }
-            disabled={trocando}
-            onChange={(_, agenda) => {
-              if (agenda?.id) handleTrocarAgenda(agenda.id);
-            }}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                variant="outlined"
-                label="Agenda"
-                helperText={status.email || ""}
-              />
-            )}
-          />
-        ) : (
-          <Typography className={classes.conta} title={status.email || ""}>
-            Agenda: {status.email || "conectada"}
-          </Typography>
-        )}
+        {/* Só o nome da agenda desta empresa. A troca é na tela central da
+            Empresa 1 — a aba não lista mais as 80 agendas da conta. */}
+        <Typography
+          className={classes.conta}
+          title={status.email || ""}
+        >
+          Agenda: {status.calendarNome || status.email || "conectada"}
+        </Typography>
 
         {/*
           O aviso está NA TELA, não num log.

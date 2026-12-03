@@ -11,6 +11,7 @@ import {
   DesconectarGoogleCalendarService,
   EscolherAgendaService,
   ListarAgendasService,
+  ListarEmpresasComAgendaService,
   ListarEventosService,
   StatusGoogleCalendarService,
   UrlDeAutorizacaoService,
@@ -20,6 +21,23 @@ import User from "../models/User";
 
 const exigirAdmin = (req: Request) => {
   if (req.user.profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+};
+
+/**
+ * A lista das 80 agendas da conta e a atribuição de agenda são da Empresa 1
+ * (super-admin), não de cada empresa: a conta Google é compartilhada entre os
+ * clientes, e deixar qualquer admin listar/trocar deixava um cliente enxergar
+ * e escolher a agenda de outro. O `super` não vem no token — é lido do banco,
+ * como em MetaAdsController/SmsController.
+ */
+const exigirSuper = async (req: Request) => {
+  const usuario = await User.findByPk(req.user.id);
+  const ehSuper =
+    Boolean(usuario?.super) ||
+    (Number(usuario?.companyId) === 1 && usuario?.profile === "admin");
+  if (!ehSuper) {
     throw new AppError("ERR_NO_PERMISSION", 403);
   }
 };
@@ -113,11 +131,16 @@ export const callback = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
+/**
+ * A lista das 80 agendas e a troca agora são da Empresa 1 (super), pela tela
+ * central — ver `exigirSuper`. A aba Agendamentos de cada empresa não chama
+ * mais estas rotas; elas ficam para o super operando a própria Empresa 1.
+ */
 export const calendars = async (
   req: Request,
   res: Response
 ): Promise<Response> => {
-  exigirAdmin(req);
+  await exigirSuper(req);
   const { companyId } = req.user;
 
   return res
@@ -129,8 +152,58 @@ export const chooseCalendar = async (
   req: Request,
   res: Response
 ): Promise<Response> => {
-  exigirAdmin(req);
+  await exigirSuper(req);
   const { companyId } = req.user;
+  const { calendarId } = req.body;
+
+  if (!calendarId || typeof calendarId !== "string") {
+    throw new AppError("Informe qual agenda usar.", 400);
+  }
+
+  return res
+    .status(200)
+    .json(await EscolherAgendaService(companyId, calendarId));
+};
+
+/* ----- Tela central da Empresa 1: a agenda de CADA empresa ----- */
+
+export const adminCompanies = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  await exigirSuper(req);
+
+  return res
+    .status(200)
+    .json({ companies: await ListarEmpresasComAgendaService() });
+};
+
+const empresaDoParametro = (req: Request): number => {
+  const companyId = Number(req.params.companyId);
+  if (!companyId || Number.isNaN(companyId)) {
+    throw new AppError("Empresa inválida.", 400);
+  }
+  return companyId;
+};
+
+export const adminCalendars = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  await exigirSuper(req);
+  const companyId = empresaDoParametro(req);
+
+  return res
+    .status(200)
+    .json({ calendars: await ListarAgendasService(companyId) });
+};
+
+export const adminChooseCalendar = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  await exigirSuper(req);
+  const companyId = empresaDoParametro(req);
   const { calendarId } = req.body;
 
   if (!calendarId || typeof calendarId !== "string") {

@@ -1,6 +1,7 @@
 import { sign, verify } from "jsonwebtoken";
 
 import GoogleCredential from "../../models/GoogleCredential";
+import Company from "../../models/Company";
 import AppError from "../../errors/AppError";
 import authConfig from "../../config/auth";
 import { logger } from "../../utils/logger";
@@ -45,7 +46,10 @@ const semSegredo = (credential: GoogleCredential | null) => ({
   podeMarcarCompromisso: Boolean(
     credential && temEscopoDeEscrita(credential.scopes)
   ),
-  fusoDaAgenda: credential?.calendarTimeZone || null
+  fusoDaAgenda: credential?.calendarTimeZone || null,
+  // O nome da agenda vem do banco, gravado no ato da escolha — a aba
+  // Agendamentos o mostra sem listar as 80 agendas da conta.
+  calendarNome: credential?.calendarName || null
 });
 
 export interface GoogleCalendarStatus {
@@ -56,6 +60,7 @@ export interface GoogleCalendarStatus {
   configurado: boolean;
   podeMarcarCompromisso: boolean;
   fusoDaAgenda: string | null;
+  calendarNome: string | null;
 }
 
 const PURPOSE = "google-calendar-oauth";
@@ -225,10 +230,49 @@ export const EscolherAgendaService = async (
    */
   await credential.update({
     calendarId,
-    calendarTimeZone: escolhida.fusoHorario
+    calendarTimeZone: escolhida.fusoHorario,
+    // O nome é copiado aqui, não lido por join: é o que a aba Agendamentos
+    // mostra sem reabrir a lista das 80 agendas.
+    calendarName: escolhida.nome
   });
 
   return StatusGoogleCalendarService(companyId);
+};
+
+/**
+ * Para a tela central da Empresa 1: as empresas que já conectaram a agenda do
+ * Google, com a agenda que cada uma usa hoje. É daqui que o super-admin atribui
+ * a agenda de cada empresa — sem precisar entrar em cada uma.
+ *
+ * Não lista as 80 agendas da conta: isso é por empresa e sai caro (uma ida ao
+ * Google por empresa). A tela pede as agendas de UMA empresa só quando o
+ * super-admin vai de fato trocá-la.
+ */
+export interface EmpresaComAgenda {
+  companyId: number;
+  companyName: string;
+  email: string | null;
+  calendarId: string | null;
+  calendarNome: string | null;
+  podeMarcarCompromisso: boolean;
+}
+
+export const ListarEmpresasComAgendaService = async (): Promise<
+  EmpresaComAgenda[]
+> => {
+  const credenciais = await GoogleCredential.findAll({
+    include: [{ model: Company, attributes: ["id", "name"] }],
+    order: [[Company, "name", "ASC"]]
+  });
+
+  return credenciais.map(c => ({
+    companyId: c.companyId,
+    companyName: c.company?.name || `Empresa ${c.companyId}`,
+    email: c.googleEmail || null,
+    calendarId: c.calendarId || null,
+    calendarNome: c.calendarName || null,
+    podeMarcarCompromisso: temEscopoDeEscrita(c.scopes)
+  }));
 };
 
 export const ListarEventosService = async (

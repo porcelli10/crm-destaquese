@@ -46,6 +46,31 @@ googleCalendarRoutes.put(
   GoogleCalendarController.chooseCalendar
 );
 
+/*
+ * Tela central da Empresa 1: o super-admin atribui a agenda de CADA empresa
+ * de um lugar só. A permissão (super / admin da Empresa 1) é conferida no
+ * controller (`exigirSuper`), não aqui. O admin comum de uma empresa não
+ * alcança nenhuma destas — é o que impede um cliente de ver/escolher a agenda
+ * de outro.
+ */
+googleCalendarRoutes.get(
+  "/google-calendar/admin/companies",
+  isAuth,
+  GoogleCalendarController.adminCompanies
+);
+
+googleCalendarRoutes.get(
+  "/google-calendar/admin/companies/:companyId/calendars",
+  isAuth,
+  GoogleCalendarController.adminCalendars
+);
+
+googleCalendarRoutes.put(
+  "/google-calendar/admin/companies/:companyId/calendar",
+  isAuth,
+  GoogleCalendarController.adminChooseCalendar
+);
+
 googleCalendarRoutes.get(
   "/google-calendar/events",
   isAuth,

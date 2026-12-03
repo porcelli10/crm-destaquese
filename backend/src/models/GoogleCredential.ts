@@ -69,6 +69,14 @@ class GoogleCredential extends Model<GoogleCredential> {
   @Column
   calendarTimeZone: string;
 
+  /**
+   * Nome da agenda escolhida, copiado no ato da escolha. É o que a aba
+   * Agendamentos mostra à empresa ("Agenda: ‹nome›") sem precisar listar as 80
+   * agendas da conta — essa lista virou exclusiva da tela central da Empresa 1.
+   */
+  @Column
+  calendarName: string;
+
   @CreatedAt
   createdAt: Date;
 
