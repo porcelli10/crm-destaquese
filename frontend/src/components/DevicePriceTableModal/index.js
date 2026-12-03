@@ -93,6 +93,7 @@ const DevicePriceTableModal = ({ open, onClose }) => {
   const [importando, setImportando] = useState(false);
 
   const [simPreco, setSimPreco] = useState("");
+  const [simTroca, setSimTroca] = useState("");
 
   // Entrada em massa: quantidade por linha, um clique para todas.
   const [qtd, setQtd] = useState({});
