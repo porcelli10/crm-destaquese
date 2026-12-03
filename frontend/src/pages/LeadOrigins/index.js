@@ -328,8 +328,10 @@ const LeadOrigins = () => {
    */
   const trechoDaLanding = instalacao
     ? `<!-- Rastreamento de origem — Destaque-se CRM.
-     Cole antes de </body>. Troque o NUMERO e o TEXTO.
-     Todo link do WhatsApp na página precisa ter data-whatsapp. -->
+     Cole antes de </body>.
+     Captura sozinho todo link de WhatsApp da página (wa.me,
+     api.whatsapp.com) e também qualquer elemento com data-whatsapp.
+     NUMERO e TEXTO só valem para botão que não é link do WhatsApp. -->
 <script>
 (function () {
   var CHAVE  = "${instalacao.chave}";
@@ -341,8 +343,25 @@ const LeadOrigins = () => {
   var codigo = (Math.random().toString(36).slice(2) +
                 Math.random().toString(36).slice(2)).slice(0, 8);
 
-  function ir(e) {
-    e.preventDefault();
+  // Número e texto do próprio link do WhatsApp; null se não for um.
+  function doWhatsapp(href) {
+    try {
+      var u = new URL(href, location.href);
+      var host = u.hostname.replace(/^www[.]/, "");
+      if (host === "wa.me") {
+        return { numero: u.pathname.split("/")[1] || "",
+                 texto: u.searchParams.get("text") || "" };
+      }
+      if (host === "api.whatsapp.com" || host === "web.whatsapp.com" ||
+          u.protocol === "whatsapp:") {
+        return { numero: u.searchParams.get("phone") || "",
+                 texto: u.searchParams.get("text") || "" };
+      }
+    } catch (err) {}
+    return null;
+  }
+
+  function registrar() {
     try {
       navigator.sendBeacon(CRM + "/public/clique/" + CHAVE, JSON.stringify({
         codigo:       codigo,
@@ -357,13 +376,38 @@ const LeadOrigins = () => {
         pagina:       location.href
       }));
     } catch (err) { /* o link tem de abrir mesmo se o registro falhar */ }
-
-    location.href = "https://wa.me/" + NUMERO + "?text=" +
-      encodeURIComponent(TEXTO + " [g" + codigo + "]");
   }
 
-  document.querySelectorAll("[data-whatsapp]").forEach(function (a) {
-    a.addEventListener("click", ir);
+  function abrir(numero, texto, novaAba) {
+    var url = "https://wa.me/" + String(numero).replace(/[^0-9]/g, "") +
+      "?text=" + encodeURIComponent((texto ? texto + " " : "") + "[g" + codigo + "]");
+    if (novaAba && window.open(url, "_blank")) return;
+    location.href = url;
+  }
+
+  // Um ouvinte só, no documento: pega também botão que aparece depois
+  // (popup, carrossel) e não conta duas vezes o link que tem data-whatsapp.
+  document.addEventListener("click", function (e) {
+    if (e.defaultPrevented || e.button !== 0 ||
+        e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    var alvo = e.target && e.target.closest
+      ? e.target.closest("a[href], [data-whatsapp]") : null;
+    if (!alvo) return;
+    var wa = alvo.href ? doWhatsapp(alvo.getAttribute("href")) : null;
+    if (!wa && !alvo.hasAttribute("data-whatsapp")) return;
+    e.preventDefault();
+    registrar();
+    abrir((wa && wa.numero) || NUMERO,
+          wa ? wa.texto : TEXTO,
+          alvo.target === "_blank");
+  }, true);
+
+  // Botão flutuante do plugin Joinchat, que não é um link.
+  document.addEventListener("joinchat:open", function (e) {
+    if (e.detail && e.detail.chat_channel && e.detail.chat_channel !== "whatsapp") return;
+    if (e.preventDefault) e.preventDefault();
+    registrar();
+    abrir(NUMERO, TEXTO, false);
   });
 })();
 </script>`
@@ -534,8 +578,12 @@ const LeadOrigins = () => {
             permite devolver a venda ao Google.
           </Typography>
           <Typography variant="body2" style={{ marginBottom: 12 }}>
-            Quem instala é quem cuida do site do cliente. Todo link de WhatsApp
-            da página precisa do atributo <code>data-whatsapp</code>.
+            Quem instala é quem cuida do site do cliente. O trecho captura
+            sozinho todo link de WhatsApp da página (<code>wa.me</code>,{" "}
+            <code>api.whatsapp.com</code>), mantendo o número e o texto de cada
+            botão, e também qualquer elemento com <code>data-whatsapp</code>.
+            Editar a página depois não quebra o rastreamento. Quem instalou a
+            versão antiga deve colar esta no lugar.
           </Typography>
           <pre className={classes.trecho}>{trechoDaLanding}</pre>
           <Typography variant="body2" className={classes.aviso}>
