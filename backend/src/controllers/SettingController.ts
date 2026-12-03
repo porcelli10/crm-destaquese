@@ -8,6 +8,7 @@ import {
 } from "../helpers/custoDaCampanha";
 
 import UpdateSettingService from "../services/SettingServices/UpdateSettingService";
+import { esquecerConversasSemResposta } from "../services/TicketServices/ConversasSemRespostaService";
 import ListSettingsService from "../services/SettingServices/ListSettingsService";
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
@@ -47,6 +48,8 @@ export const update = async (
     value,
     companyId
   });
+
+  if (String(key).startsWith("avisoSemResposta")) esquecerConversasSemResposta(companyId);
 
   const io = getIO();
   io.to(`company-${companyId}-mainchannel`).emit(`company-${companyId}-settings`, {

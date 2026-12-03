@@ -1,3 +1,4 @@
+import ConversasSemRespostaService from "../services/TicketServices/ConversasSemRespostaService";
 import { usuarioVeTodas } from "../helpers/podeVerTodasAsConversas";
 import { Request, Response } from "express";
 import { getIO } from "../libs/socket";
@@ -692,6 +693,13 @@ export const painel = async (
 
   const dados = await PainelAoVivoService({ companyId });
 
+  return res.json(dados);
+};
+
+/** Conversas sem resposta que não estão com o agente — as do usuário e as sem dono. */
+export const semResposta = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, id } = req.user;
+  const dados = await ConversasSemRespostaService(Number(companyId), Number(id));
   return res.json(dados);
 };
 

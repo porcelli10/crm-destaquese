@@ -41,6 +41,8 @@ ticketRoutes.get(
 // um id — a mesma armadilha já documentada em "notifications", "logo" e
 // "board".
 ticketRoutes.get("/tickets/painel", isAuth, TicketController.painel);
+// Contador de conversas sem resposta da barra superior (2026-12-03). Antes de "/tickets/:ticketId".
+ticketRoutes.get("/tickets/sem-resposta", isAuth, TicketController.semResposta);
 
 ticketRoutes.get("/tickets/:ticketId", isAuth, TicketController.show);
 

@@ -247,6 +247,11 @@ export default function Options(props) {
   // "Visualizou e não respondeu": minutos até o badge de não lida voltar.
   // Sem chave gravada = 10 (espelha o backend); "0" = desligado.
   const [naoLidaMinutos, setNaoLidaMinutos] = useState("10");
+  // Aviso de conversa sem resposta (sem o agente): nasce desligado; prazo 5 min, som repete a cada 5.
+  const [avisoSemResposta, setAvisoSemResposta] = useState("disabled");
+  const [avisoSemRespostaMinutos, setAvisoSemRespostaMinutos] = useState("5");
+  const [avisoSemRespostaRepetir, setAvisoSemRespostaRepetir] = useState("5");
+  const [loadingAvisoSemResposta, setLoadingAvisoSemResposta] = useState(false);
   const [loadingNaoLidaMinutos, setLoadingNaoLidaMinutos] = useState(false);
   const [assumirAoResponder, setAssumirAoResponder] = useState("enabled"); // 2026-10-17: ligado por padrão
   const [lidaSoPeloVendedor, setLidaSoPeloVendedor] = useState("disabled");
@@ -328,6 +333,17 @@ export default function Options(props) {
       const naoLida = settings.find((s) => s.key === "unreadAfterViewMinutes");
       if (naoLida && /^[0-9]{1,4}$/.test(String(naoLida.value))) {
         setNaoLidaMinutos(String(Number(naoLida.value)));
+      }
+
+      const semResp = settings.find((s) => s.key === "avisoSemResposta");
+      setAvisoSemResposta(semResp?.value === "enabled" ? "enabled" : "disabled");
+      const semRespMin = settings.find((s) => s.key === "avisoSemRespostaMinutos");
+      if (semRespMin && /^[0-9]{1,3}$/.test(String(semRespMin.value))) {
+        setAvisoSemRespostaMinutos(String(Number(semRespMin.value)));
+      }
+      const semRespRep = settings.find((s) => s.key === "avisoSemRespostaRepetir");
+      if (semRespRep && /^[0-9]{1,2}$/.test(String(semRespRep.value))) {
+        setAvisoSemRespostaRepetir(String(Number(semRespRep.value)));
       }
 
       const lidaVendedor = settings.find((s) => s.key === "lidaSoPeloVendedor");
@@ -565,6 +581,14 @@ export default function Options(props) {
     await update({ key: "unreadAfterViewMinutes", value });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingNaoLidaMinutos(false);
+  }
+
+  async function salvarAvisoSemResposta(key, value, setter) {
+    setter(value);
+    setLoadingAvisoSemResposta(true);
+    await update({ key, value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingAvisoSemResposta(false);
   }
 
   async function handleChangeLidaSoPeloVendedor(value) {
@@ -987,6 +1011,66 @@ export default function Options(props) {
             </TextField>
           }
         />
+        <Opcao
+          titulo="Avisar conversa sem resposta"
+          descricao="Contador vermelho na barra superior, com som, quando o cliente falou por último e ninguém respondeu — só conversas que não estão com o agente de IA: atendimento aceito, aba Suporte, etiqueta IA Pausada ou IA Desligada (sem agente ligado, toda a fila). Quem aceitou recebe o aviso da conversa dele; as sem dono avisam todos. Respostas como ok e obrigado não contam, e esperas de mais de 24 horas ficam de fora."
+          termos="pendente sem resposta notificação som alerta"
+          salvando={loadingAvisoSemResposta}
+          controle={interruptor(
+            avisoSemResposta,
+            (v) => salvarAvisoSemResposta("avisoSemResposta", v, setAvisoSemResposta),
+            "Avisar conversa sem resposta"
+          )}
+        >
+          <Opcao
+            aninhada
+            titulo="Avisar depois de"
+            descricao="Tempo de espera do cliente até a conversa entrar no contador."
+            controle={
+              <TextField
+                select
+                variant="outlined"
+                size="small"
+                value={avisoSemRespostaMinutos}
+                disabled={avisoSemResposta !== "enabled"}
+                onChange={(e) => salvarAvisoSemResposta("avisoSemRespostaMinutos", e.target.value, setAvisoSemRespostaMinutos)}
+                style={{ width: 200 }}
+                inputProps={{ "aria-label": "Avisar depois de" }}
+              >
+                <MenuItem value={"2"}>2 minutos</MenuItem>
+                <MenuItem value={"5"}>5 minutos</MenuItem>
+                <MenuItem value={"10"}>10 minutos</MenuItem>
+                <MenuItem value={"15"}>15 minutos</MenuItem>
+                <MenuItem value={"30"}>30 minutos</MenuItem>
+                <MenuItem value={"60"}>1 hora</MenuItem>
+              </TextField>
+            }
+          />
+          <Opcao
+            aninhada
+            titulo="Repetir o som"
+            descricao="O som toca quando entra uma conversa nova e repete enquanto houver conversa sem resposta. Cada pessoa pode silenciar por 30 minutos no próprio contador."
+            controle={
+              <TextField
+                select
+                variant="outlined"
+                size="small"
+                value={avisoSemRespostaRepetir}
+                disabled={avisoSemResposta !== "enabled"}
+                onChange={(e) => salvarAvisoSemResposta("avisoSemRespostaRepetir", e.target.value, setAvisoSemRespostaRepetir)}
+                style={{ width: 200 }}
+                inputProps={{ "aria-label": "Repetir o som" }}
+              >
+                <MenuItem value={"0"}>Não repetir</MenuItem>
+                <MenuItem value={"1"}>A cada 1 minuto</MenuItem>
+                <MenuItem value={"2"}>A cada 2 minutos</MenuItem>
+                <MenuItem value={"5"}>A cada 5 minutos</MenuItem>
+                <MenuItem value={"10"}>A cada 10 minutos</MenuItem>
+                <MenuItem value={"15"}>A cada 15 minutos</MenuItem>
+              </TextField>
+            }
+          />
+        </Opcao>
         <Opcao
           titulo="Avisar a equipe quando um atendimento vai para o Suporte"
           descricao="Popup para TODOS os usuários da empresa quando um card entra na coluna Suporte — a fila de handoff do agente de IA. Ninguém é dono ainda, por isso o aviso é para todos; quem pegar clica em Aceitar. Não avisa quem moveu o card."

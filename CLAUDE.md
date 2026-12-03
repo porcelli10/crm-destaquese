@@ -4120,6 +4120,40 @@ nosso, interno**.
   Nomes dos campos não conferidos num payload real. Só conversa privada.
 - Editar/apagar no uazapi já existia (2026-11-18); continua sem teste real.
 
+## Aviso de conversa sem resposta, sem o agente (2026-12-03)
+
+Configurações › Opções › Atendimento › **Avisar conversa sem resposta**
+(`Settings.avisoSemResposta` = `enabled`, **nasce desligado**), com
+`avisoSemRespostaMinutos` (prazo, padrão 5, 1–240) e `avisoSemRespostaRepetir`
+(som repete a cada N min, padrão 5, 0 = não repete). Regras puras em
+`helpers/avisoSemResposta.ts`; lista em
+`TicketServices/ConversasSemRespostaService` → `GET /tickets/sem-resposta`
+(isAuth, antes de `/tickets/:ticketId`); tela `components/AvisoSemResposta`
+na barra superior. Pedido do Fabio; decisões dele: contador fixo + som
+repetido, e quem recebe é o dono (sem dono, todos).
+
+- **Entra**: `open`/`pending`, fora de grupo e de `importedHistory`,
+  `lastMessageFromMe = false`, e "não está com o agente": `open` (aceitar
+  pausa), etiqueta Suporte, "IA Pausada"/"IA Desligada" ou coluna com
+  `manterAgentePausado`; empresa sem nenhum `AutomationWebhooks` = toda a
+  fila (`sem_agente`).
+- **A espera** começa na 1ª fala do cliente depois da última `fromMe` (de
+  qualquer origem); entra quando passa do prazo e sai depois de 24 h
+  (`JANELA_HORAS`: a janela da Meta fechou e ligar numa empresa cheia de
+  conversa parada tocaria para sempre). Só "ok/obrigado/emoji" não conta
+  (`falasPedemResposta`, a régua do gatilho "Cliente sem resposta da equipe").
+- **A lista da empresa fica 20 s em memória** e cada usuário recebe o recorte
+  (`usuarioRecebe`); salvar uma chave `avisoSemResposta*` esquece o cache. O
+  painel consulta a cada 60 s, ao voltar para a aba e 4 s depois de
+  `appMessage create`/`ticket`.
+- **Som** (`chat_notify.mp3`, volume da barra) quando entra conversa nova e de
+  N em N min enquanto a lista não está vazia; notificação do sistema se a aba
+  está escondida. "Silenciar 30 min" é por aba (`sessionStorage`).
+- Medido em 03/12 com a consulta real: IBTECH 135 ms (23 candidatas antes do
+  filtro de confirmação), Maxtec 300 ms (46).
+
+8 testes em `TicketServices/__tests__/ConversasSemRespostaService.spec.ts`.
+
 ## Visualizou e não respondeu: o badge de não lida volta (2026-11-18)
 
 Pedido do Fabio. Abrir a conversa zera o contador como sempre; se o cliente
