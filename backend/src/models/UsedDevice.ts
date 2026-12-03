@@ -173,6 +173,19 @@ class UsedDevice extends Model<UsedDevice> {
   @Column(DataType.INTEGER)
   warrantyDays: number | null;
 
+  /** "usado" | "novo" (2026-12-03). Novo dispensa vendedor e IMEI. */
+  @Default("usado")
+  @Column(DataType.STRING)
+  condition: string;
+
+  /** Garantia escolhida no cadastro; sugerida na venda. */
+  @Column(DataType.INTEGER)
+  warrantyPlanDays: number | null;
+
+  /** Texto da garantia no termo (ex.: "1 ano de garantia Apple"). */
+  @Column(DataType.TEXT)
+  warrantyNote: string | null;
+
   @Column
   saleEntryId: number | null;
 

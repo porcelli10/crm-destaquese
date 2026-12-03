@@ -66,12 +66,13 @@ const responder = (req: Request, res: Response, aparelho: any) => {
 };
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
-  const { status, searchParam, pageNumber } = req.query as any;
+  const { status, condicao, searchParam, pageNumber } = req.query as any;
   return res.json(
     await listarAparelhos({
       companyId: req.user.companyId,
       admin: ehAdmin(req),
       status,
+      condicao,
       searchParam,
       pageNumber
     })
@@ -202,6 +203,10 @@ const enviarPdf = (res: Response, buffer: Buffer, nome: string) => {
 export const purchaseTerm = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
   const aparelho = await carregarAparelho(req.params.id, companyId);
+  // Aparelho novo não tem vendedor: não há termo de aquisição a assinar.
+  if (aparelho.condition === "novo") {
+    throw new AppError("Aparelho novo não tem termo de aquisição.");
+  }
   const pdf = await termoDeCompra(
     aparelho,
     await lojaDaEmpresa(companyId),

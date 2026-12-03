@@ -500,10 +500,11 @@ export const termoDeVenda = (
     doc.on("error", reject);
 
     try {
+      const novo = aparelho.condition === "novo";
       const t = ferramentas(
         doc,
         loja,
-        "TERMO DE VENDA E GARANTIA DE APARELHO USADO",
+        novo ? "TERMO DE VENDA E GARANTIA DE APARELHO NOVO" : "TERMO DE VENDA E GARANTIA DE APARELHO USADO",
         `${loja.nome} – Termo de Venda e Garantia · Aparelho nº ${String(aparelho.number).padStart(4, "0")}`
       );
       const nome = loja.nome;
@@ -525,11 +526,19 @@ export const termoDeVenda = (
         { rotulo: "Marca / Modelo", valor: marcaEModelo(aparelho), peso: 3 },
         { rotulo: "Capacidade / Cor", valor: capacidadeECor(aparelho), peso: 2 }
       ]);
-      t.linha(identificacao(aparelho));
-      t.linha([
-        { rotulo: "Saúde da Bateria", valor: bateria(aparelho) },
-        { rotulo: "Valor da Venda", valor: dinheiroBr(aparelho.salePrice) }
-      ]);
+      // Novo pode não ter IMEI cadastrado: a linha só sai com algum valor.
+      if (!novo || aparelho.imei1) t.linha(identificacao(aparelho));
+      t.linha(
+        novo
+          ? [
+              { rotulo: "Condição", valor: "Novo" },
+              { rotulo: "Valor da Venda", valor: dinheiroBr(aparelho.salePrice) }
+            ]
+          : [
+              { rotulo: "Saúde da Bateria", valor: bateria(aparelho) },
+              { rotulo: "Valor da Venda", valor: dinheiroBr(aparelho.salePrice) }
+            ]
+      );
       const forma = String(aparelho.salePaymentMethod || "").toLowerCase();
       const acessorios = listaDeChaves(aparelho.saleAccessories, ACESSORIOS_DA_VENDA);
       t.caixas([
@@ -547,11 +556,15 @@ export const termoDeVenda = (
 
       t.secao("3. CONDIÇÕES DO APARELHO NO ATO DA VENDA");
       t.paragrafo(
-        "O comprador declara ter inspecionado o aparelho no ato da compra, testado todas as funções (câmeras, áudio, Wi-Fi, redes móveis, Face ID / Touch ID) e estar ciente do **estado estético** do aparelho (marcas de uso, riscos ou detalhes informados previamente pela loja)."
+        novo
+          ? "O comprador declara ter recebido o aparelho **novo**, conferido a embalagem e os acessórios, e testado o funcionamento no ato da compra."
+          : "O comprador declara ter inspecionado o aparelho no ato da compra, testado todas as funções (câmeras, áudio, Wi-Fi, redes móveis, Face ID / Touch ID) e estar ciente do **estado estético** do aparelho (marcas de uso, riscos ou detalhes informados previamente pela loja)."
       );
 
       t.secao("4. TERMOS DE GARANTIA");
       const dias = numero(aparelho.warrantyDays);
+      // O texto da garantia escrito no cadastro (ex.: "1 ano de garantia Apple").
+      if (aparelho.warrantyNote) t.paragrafo(String(aparelho.warrantyNote));
       t.topicos([
         dias > 0
           ? `A loja **${nome}** concede garantia legal/contratual pelo período de ${dias} dias, **exclusivamente para defeitos de funcionamento técnico** das peças cobertas.`

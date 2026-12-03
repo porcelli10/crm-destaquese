@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import Dialog from "@material-ui/core/Dialog";
 import DialogTitle from "@material-ui/core/DialogTitle";
@@ -67,6 +67,7 @@ const UsedDeviceSellModal = ({ open, onClose, aparelho: inicial, onVendido }) =>
   const [busca, setBusca] = useState("");
   const [opcoes, setOpcoes] = useState([]);
   const [form, setForm] = useState(VAZIO);
+  const garantiaPadrao = useRef(null);
   const [salvando, setSalvando] = useState(false);
   const [vendido, setVendido] = useState(null);
   // A foto da venda só pode ser gravada depois da venda (o servidor recusa
@@ -82,12 +83,15 @@ const UsedDeviceSellModal = ({ open, onClose, aparelho: inicial, onVendido }) =>
       ...VAZIO,
       salePrice: inicial?.askingPrice ? String(inicial.askingPrice).replace(".", ",") : "",
       batteryHealth: inicial?.batteryHealth ?? "",
+      // A garantia escolhida no cadastro vence a padrão da loja.
+      warrantyDays: inicial?.warrantyPlanDays ?? "",
     });
     api
       .get("/used-devices/settings")
-      .then(({ data }) =>
-        setForm((f) => ({ ...f, warrantyDays: f.warrantyDays === "" ? data.garantiaDias : f.warrantyDays }))
-      )
+      .then(({ data }) => {
+        garantiaPadrao.current = data.garantiaDias;
+        setForm((f) => ({ ...f, warrantyDays: f.warrantyDays === "" ? data.garantiaDias : f.warrantyDays }));
+      })
       .catch(() => {});
   }, [open, inicial]);
 
@@ -119,6 +123,7 @@ const UsedDeviceSellModal = ({ open, onClose, aparelho: inicial, onVendido }) =>
         ...f,
         salePrice: a.askingPrice ? String(a.askingPrice).replace(".", ",") : f.salePrice,
         batteryHealth: a.batteryHealth ?? "",
+        warrantyDays: a.warrantyPlanDays ?? garantiaPadrao.current ?? f.warrantyDays,
       }));
     }
   };
@@ -279,9 +284,11 @@ const UsedDeviceSellModal = ({ open, onClose, aparelho: inicial, onVendido }) =>
           <Grid item xs={6} sm={2}>
             <TextField label="Garantia (dias)" type="number" value={form.warrantyDays} onChange={muda("warrantyDays")} variant="outlined" margin="dense" fullWidth inputProps={{ min: 0 }} />
           </Grid>
+          {aparelho?.condition !== "novo" && (
           <Grid item xs={6} sm={2}>
             <TextField label="Bateria (%)" type="number" value={form.batteryHealth} onChange={muda("batteryHealth")} variant="outlined" margin="dense" fullWidth inputProps={{ min: 0, max: 100 }} />
           </Grid>
+          )}
           <Grid item xs={12}>
             <span style={{ fontSize: 13, fontWeight: 600, marginRight: 8 }}>Acompanha</span>
             {ACESSORIOS_DA_VENDA.map((a) => (

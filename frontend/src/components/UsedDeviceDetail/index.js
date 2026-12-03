@@ -216,15 +216,23 @@ const UsedDeviceDetail = ({ open, onClose, aparelho, onAtualizado, onEditar, onV
             ) : (
               campo("Número de série", aparelho.imei1)
             )}
-            {campo("Bateria", aparelho.batteryHealth !== null ? `${aparelho.batteryHealth}%` : null)}
+            {campo("Condição", aparelho.condition === "novo" ? "Novo" : "Usado")}
+            {aparelho.condition !== "novo" &&
+              campo("Bateria", aparelho.batteryHealth !== null ? `${aparelho.batteryHealth}%` : null)}
             {campo("Ciclos de bateria", aparelho.batteryCycles ?? null)}
             {campo("Preço pretendido", aparelho.askingPrice ? formatMoney(aparelho.askingPrice) : null)}
+            {campo(
+              "Garantia (cadastro)",
+              [aparelho.warrantyPlanDays ? `${aparelho.warrantyPlanDays} dias` : null, aparelho.warrantyNote]
+                .filter(Boolean)
+                .join(" · ") || null
+            )}
             {campo("Observação técnica", aparelho.technicalNote)}
             {campo("Anotação interna", aparelho.notes)}
           </Grid>
           <Grid item xs={12} sm={6}>
-            <div className={classes.secao}>Compra</div>
-            {campo("Comprado em", dataBr(aparelho.purchasedAt))}
+            <div className={classes.secao}>{aparelho.condition === "novo" ? "Entrada" : "Compra"}</div>
+            {campo(aparelho.condition === "novo" ? "Cadastrado em" : "Comprado em", dataBr(aparelho.purchasedAt))}
             {campo("Vendedor", aparelho.sellerName)}
             {campo("CPF", aparelho.sellerDocument)}
             {campo("Telefone", aparelho.sellerPhone)}
@@ -373,7 +381,9 @@ const UsedDeviceDetail = ({ open, onClose, aparelho, onAtualizado, onEditar, onV
         )}
       </DialogContent>
       <DialogActions style={{ flexWrap: "wrap", gap: 4 }}>
-        <Button startIcon={<PictureAsPdfOutlinedIcon />} onClick={() => termo("compra")}>Termo de aquisição</Button>
+        {aparelho.condition !== "novo" && (
+          <Button startIcon={<PictureAsPdfOutlinedIcon />} onClick={() => termo("compra")}>Termo de aquisição</Button>
+        )}
         {aparelho.status === "vendido" && (
           <Button startIcon={<PictureAsPdfOutlinedIcon />} onClick={() => termo("venda")}>Termo de venda</Button>
         )}

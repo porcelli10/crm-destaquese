@@ -855,7 +855,7 @@ const MainListItems = (props) => {
         <ListItemLink to="/products" primary="Estoque" icon={<LuPackage />} />
         <ListItemLink to="/purchases" primary="Compras" icon={<LuTruck />} />
         <ListItemLink to="/pdv" primary="PDV" icon={<LuReceipt />} />
-        <ListItemLink to="/aparelhos-usados" primary="Aparelhos usados" icon={<LuSmartphoneCharging />} />
+        <ListItemLink to="/aparelhos-usados" primary="Aparelhos" icon={<LuSmartphoneCharging />} />
         <ListItemLink to="/entregas" primary="Entregas" icon={<LuBike />} />
         <ListItemLink to="/finance" primary="Caixa" icon={<LuWallet />} />
         {/* Admin: é quanto a loja paga a cada técnico. O backend recusa os demais. */}

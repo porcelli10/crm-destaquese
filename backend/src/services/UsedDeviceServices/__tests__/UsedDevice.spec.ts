@@ -77,3 +77,36 @@ describe("aparelho usado: sigilo de custo e termos", () => {
     expect(dinheiroBr(1000)).toBe("R$ 1.000,00");
   });
 });
+
+describe("aparelho novo (2026-12-03)", () => {
+  const novo: any = {
+    ...aparelho,
+    condition: "novo",
+    imei1: null,
+    batteryHealth: null,
+    conditions: null,
+    sellerName: null,
+    sellerDocument: null,
+    sellerPhone: null,
+    warrantyPlanDays: 365,
+    warrantyNote: "1 ano de garantia Apple",
+    warrantyDays: 365,
+    costs: []
+  };
+
+  it("sai serializado como novo, com a garantia do cadastro", () => {
+    const r: any = serializar(novo, false);
+    expect(r.condition).toBe("novo");
+    expect(r.warrantyPlanDays).toBe(365);
+    expect(r.warrantyNote).toBe("1 ano de garantia Apple");
+  });
+
+  it("usado continua sendo o padrão quando a condição não veio", () => {
+    expect((serializar({ ...aparelho, condition: undefined }, false) as any).condition).toBe("usado");
+  });
+
+  it("gera o termo de venda sem IMEI e sem bateria", async () => {
+    const pdf = await termoDeVenda(serializar(novo, false), loja);
+    expect(pdf.slice(0, 4).toString()).toBe("%PDF");
+  });
+});

@@ -14,6 +14,7 @@ import IconButton from "@material-ui/core/IconButton";
 import Tooltip from "@material-ui/core/Tooltip";
 import Tabs from "@material-ui/core/Tabs";
 import Tab from "@material-ui/core/Tab";
+import Chip from "@material-ui/core/Chip";
 import Dialog from "@material-ui/core/Dialog";
 import DialogTitle from "@material-ui/core/DialogTitle";
 import DialogContent from "@material-ui/core/DialogContent";
@@ -24,6 +25,8 @@ import PhoneIphoneOutlinedIcon from "@material-ui/icons/PhoneIphoneOutlined";
 import PictureAsPdfOutlinedIcon from "@material-ui/icons/PictureAsPdfOutlined";
 import ShoppingCartOutlinedIcon from "@material-ui/icons/ShoppingCartOutlined";
 import WarningOutlinedIcon from "@material-ui/icons/ReportProblemOutlined";
+import ListAltOutlinedIcon from "@material-ui/icons/ListAltOutlined";
+import AddOutlinedIcon from "@material-ui/icons/AddOutlined";
 import { toast } from "react-toastify";
 
 import MainContainer from "../../components/MainContainer";
@@ -35,6 +38,7 @@ import TableRowSkeleton from "../../components/TableRowSkeleton";
 import UsedDeviceModal from "../../components/UsedDeviceModal";
 import UsedDeviceDetail from "../../components/UsedDeviceDetail";
 import UsedDeviceSellModal from "../../components/UsedDeviceSellModal";
+import DevicePriceTableModal from "../../components/DevicePriceTableModal";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
@@ -75,6 +79,18 @@ const useStyles = makeStyles((theme) => ({
   imei: { fontSize: 12, opacity: 0.7, fontVariantNumeric: "tabular-nums" },
   situacao: { fontSize: 12, fontWeight: 600 },
   rodape: { display: "flex", justifyContent: "center", padding: theme.spacing(1) },
+  filtros: { display: "flex", gap: 6, padding: theme.spacing(1, 0, 0.5) },
+  selo: {
+    display: "inline-block",
+    fontSize: 10,
+    fontWeight: 700,
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+    borderRadius: 4,
+    padding: "1px 6px",
+    marginRight: 6,
+    verticalAlign: "middle",
+  },
 }));
 
 const VERDE = "#16A34A";
@@ -93,6 +109,9 @@ const UsedDevices = () => {
   const admin = user.profile === "admin";
 
   const [aba, setAba] = useState("disponivel");
+  const [condicao, setCondicao] = useState("todos");
+  const [condicaoDaCompra, setCondicaoDaCompra] = useState("usado");
+  const [tabelaAberta, setTabelaAberta] = useState(false);
   const [busca, setBusca] = useState("");
   const [pagina, setPagina] = useState(1);
   const [aparelhos, setAparelhos] = useState([]);
@@ -114,6 +133,7 @@ const UsedDevices = () => {
       const { data } = await api.get("/used-devices", {
         params: {
           status: aba === "todos" ? undefined : aba,
+          condicao: condicao === "todos" ? undefined : condicao,
           searchParam: busca || undefined,
           pageNumber: pagina,
         },
@@ -126,7 +146,7 @@ const UsedDevices = () => {
     } finally {
       setCarregando(false);
     }
-  }, [aba, busca, pagina]);
+  }, [aba, condicao, busca, pagina]);
 
   useEffect(() => {
     const t = setTimeout(carregar, busca ? 400 : 0);
@@ -188,8 +208,8 @@ const UsedDevices = () => {
   return (
     <MainContainer>
       <MainHeader>
-        <Title subtitle="Compra, estoque por IMEI e revenda, com o custo de cada aparelho.">
-          Aparelhos usados
+        <Title subtitle="Novos e usados: estoque, preço, troca e venda, com o custo de cada aparelho.">
+          Aparelhos
         </Title>
         <MainHeaderButtonsWrapper>
           <TextField
@@ -214,6 +234,9 @@ const UsedDevices = () => {
               Termos
             </Button>
           )}
+          <Button variant="outlined" color="primary" startIcon={<ListAltOutlinedIcon />} onClick={() => setTabelaAberta(true)}>
+            Tabela de preços
+          </Button>
           <Button
             variant="outlined"
             color="primary"
@@ -226,14 +249,27 @@ const UsedDevices = () => {
             Vender aparelho
           </Button>
           <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<AddOutlinedIcon />}
+            onClick={() => {
+              setEditando(null);
+              setCondicaoDaCompra("novo");
+              setCompraAberta(true);
+            }}
+          >
+            Cadastrar novo
+          </Button>
+          <Button
             variant="contained"
             color="primary"
             onClick={() => {
               setEditando(null);
+              setCondicaoDaCompra("usado");
               setCompraAberta(true);
             }}
           >
-            Comprar aparelho
+            Comprar usado
           </Button>
         </MainHeaderButtonsWrapper>
       </MainHeader>
@@ -275,6 +311,26 @@ const UsedDevices = () => {
           <Tab value="todos" label="Todos" />
         </Tabs>
 
+        <div className={classes.filtros}>
+          {[
+            ["todos", "Todos"],
+            ["novo", "Novos"],
+            ["usado", "Usados"],
+          ].map(([v, r]) => (
+            <Chip
+              key={v}
+              size="small"
+              label={r}
+              color={condicao === v ? "primary" : "default"}
+              variant={condicao === v ? "default" : "outlined"}
+              onClick={() => {
+                setCondicao(v);
+                setPagina(1);
+              }}
+            />
+          ))}
+        </div>
+
         <Table size="small">
           <TableHead>
             <TableRow>
@@ -291,10 +347,17 @@ const UsedDevices = () => {
             {aparelhos.map((a) => {
               const situacao = SITUACOES[a.status] || SITUACOES.disponivel;
               const vendido = a.status === "vendido";
+              const novo = a.condition === "novo";
               return (
                 <TableRow key={a.id} hover className={classes.linha} onClick={() => setDetalhe(a)}>
                   <TableCell className={classes.numero}>{a.numero}</TableCell>
                   <TableCell>
+                    <span
+                      className={classes.selo}
+                      style={novo ? { background: "rgba(22,163,74,0.12)", color: VERDE } : { background: "rgba(107,107,107,0.12)" }}
+                    >
+                      {novo ? "Novo" : "Usado"}
+                    </span>
                     {a.rotulo}
                     <div className={classes.imei}>
                       {rotuloDoIdentificador(a.deviceType)} {a.imei1 || "—"}
@@ -306,7 +369,7 @@ const UsedDevices = () => {
                     </div>
                   </TableCell>
                   <TableCell className={classes.numero}>
-                    {a.batteryHealth !== null && a.batteryHealth !== undefined ? `${a.batteryHealth}%` : "—"}
+                    {!novo && a.batteryHealth !== null && a.batteryHealth !== undefined ? `${a.batteryHealth}%` : "—"}
                   </TableCell>
                   {admin && (
                     <TableCell align="right" className={classes.numero}>
@@ -335,15 +398,19 @@ const UsedDevices = () => {
                   <TableCell>
                     <span className={classes.situacao} style={{ color: situacao.cor }}>{situacao.rotulo}</span>
                     <div className={classes.imei}>
-                      {vendido ? `vendido em ${dataBr(a.soldAt)} · ${a.buyerName || ""}` : `comprado em ${dataBr(a.purchasedAt)}`}
+                      {vendido
+                        ? `vendido em ${dataBr(a.soldAt)} · ${a.buyerName || ""}`
+                        : `${novo ? "cadastrado" : "comprado"} em ${dataBr(a.purchasedAt)}`}
                     </div>
                   </TableCell>
                   <TableCell align="right" style={{ whiteSpace: "nowrap" }}>
-                    <Tooltip title="Termo de aquisição (vendedor)">
-                      <IconButton size="small" aria-label="Termo de aquisição" onClick={(e) => termo(e, a, "compra")}>
-                        <PictureAsPdfOutlinedIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
+                    {!novo && (
+                      <Tooltip title="Termo de aquisição (vendedor)">
+                        <IconButton size="small" aria-label="Termo de aquisição" onClick={(e) => termo(e, a, "compra")}>
+                          <PictureAsPdfOutlinedIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                     {vendido ? (
                       <Tooltip title="Termo de venda e garantia (cliente)">
                         <IconButton size="small" aria-label="Termo de venda" color="primary" onClick={(e) => termo(e, a, "venda")}>
@@ -381,7 +448,7 @@ const UsedDevices = () => {
                 description={
                   busca
                     ? "Confira os dígitos do IMEI ou procure pelo modelo."
-                    : "Registre a compra de um aparelho usado: o termo de aquisição sai pronto para o vendedor assinar."
+                    : "Cadastre um aparelho novo ou registre a compra de um usado — o termo de aquisição do usado sai pronto para o vendedor assinar."
                 }
               />
             )}
@@ -398,9 +465,13 @@ const UsedDevices = () => {
       <UsedDeviceModal
         open={compraAberta}
         aparelho={editando}
+        condicao={condicaoDaCompra}
         onClose={() => setCompraAberta(false)}
         onSalvo={(aparelho, novo) => {
-          if (novo) {
+          if (novo && aparelho.condition === "novo") {
+            toast.success(`Aparelho novo nº ${aparelho.numero} no estoque.`);
+            doComeco();
+          } else if (novo) {
             toast.success(`Aparelho nº ${aparelho.numero} no estoque. Baixando o termo de aquisição...`);
             baixarTermo(aparelho, "compra").catch(toastError);
             doComeco();
@@ -425,6 +496,8 @@ const UsedDevices = () => {
           setVendaAberta(true);
         }}
       />
+
+      <DevicePriceTableModal open={tabelaAberta} onClose={() => setTabelaAberta(false)} />
 
       <UsedDeviceSellModal
         open={vendaAberta}

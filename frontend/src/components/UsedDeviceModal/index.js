@@ -68,6 +68,9 @@ const VAZIO = {
   conditions: { marcasDeUso: null, tela: null, cameras: null, biometria: null, teclado: null, trackpad: null, portas: null },
   technicalNote: "",
   notes: "",
+  condition: "usado",
+  warrantyPlanDays: "",
+  warrantyNote: "",
 };
 
 /**
@@ -77,7 +80,7 @@ const VAZIO = {
  * admin corrige o valor pago (o servidor ignora para os outros), e quem não é
  * admin nem o vê: custo é sigiloso.
  */
-const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
+const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo, condicao = "usado" }) => {
   const classes = useStyles();
   const { user } = useContext(AuthContext);
   const admin = user.profile === "admin";
@@ -94,7 +97,7 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
     setFotosPendentes([]);
     setFotosSalvas((aparelho?.photos || []).filter((f) => f.stage === "compra"));
     if (!aparelho) {
-      setForm(VAZIO);
+      setForm({ ...VAZIO, condition: condicao === "novo" ? "novo" : "usado" });
       return;
     }
     setForm({
@@ -108,8 +111,32 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
       purchasePrice: aparelho.purchasePrice ?? "",
       askingPrice: aparelho.askingPrice ?? "",
       conditions: { ...VAZIO.conditions, ...(aparelho.conditions || {}) },
+      condition: aparelho.condition === "novo" ? "novo" : "usado",
+      warrantyPlanDays: aparelho.warrantyPlanDays ?? "",
+      warrantyNote: aparelho.warrantyNote || "",
     });
-  }, [open, aparelho]);
+  }, [open, aparelho, condicao]);
+
+  // Preço da tabela da loja para o modelo digitado (e, no usado, o valor na
+  // troca). Só sugere: o que vale é o que estiver no campo.
+  const [sugestao, setSugestao] = useState({ preco: null, troca: null });
+  useEffect(() => {
+    if (!open || !form.model.trim()) {
+      setSugestao({ preco: null, troca: null });
+      return undefined;
+    }
+    const t = setTimeout(async () => {
+      try {
+        const { data } = await api.get("/used-devices/price-suggestion", {
+          params: { condition: form.condition, model: form.model, capacity: form.capacity, color: form.color },
+        });
+        setSugestao({ preco: data.preco ?? null, troca: data.troca ?? null });
+      } catch (err) {
+        setSugestao({ preco: null, troca: null });
+      }
+    }, 500);
+    return () => clearTimeout(t);
+  }, [open, form.condition, form.model, form.capacity, form.color]);
 
   const muda = (campo) => (e) => setForm((f) => ({ ...f, [campo]: e.target.value }));
 
@@ -152,6 +179,7 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
         ...form,
         purchasePrice: valorEmReais(form.purchasePrice),
         askingPrice: form.askingPrice === "" ? null : valorEmReais(form.askingPrice),
+        warrantyPlanDays: form.warrantyPlanDays === "" ? null : form.warrantyPlanDays,
       };
       if (editando && !admin) delete corpo.purchasePrice;
       let { data } = editando
@@ -179,14 +207,20 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
   const comImei = usaImei(form.deviceType);
   const ehNotebook = form.deviceType === "notebook";
   const imeiSuspeito = comImei && form.imei1 && !imeiValido(form.imei1);
+  const novo = form.condition === "novo";
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth scroll="paper">
       <DialogTitle>
-        {editando ? `Aparelho nº ${aparelho.numero}` : "Comprar aparelho usado"}
+        {editando
+          ? `Aparelho ${novo ? "novo " : ""}nº ${aparelho.numero}`
+          : novo
+          ? "Cadastrar aparelho novo"
+          : "Comprar aparelho usado"}
       </DialogTitle>
       <DialogContent dividers>
-        <div className={classes.secao}>1. Vendedor (quem entrega o aparelho)</div>
+        {!novo && <div className={classes.secao}>1. Vendedor (quem entrega o aparelho)</div>}
+        {!novo && (
         <Grid container spacing={1}>
           <Grid item xs={12}>
             <ContatoPicker
@@ -210,8 +244,9 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
             <TextField label="Endereço" value={form.sellerAddress} onChange={muda("sellerAddress")} variant="outlined" margin="dense" fullWidth />
           </Grid>
         </Grid>
+        )}
 
-        <div className={classes.secao}>2. Aparelho</div>
+        <div className={classes.secao}>{novo ? "1. Aparelho" : "2. Aparelho"}</div>
         <Grid container spacing={1}>
           <Grid item xs={12} sm={4}>
             <TextField select label="Tipo" value={form.deviceType} onChange={muda("deviceType")} variant="outlined" margin="dense" fullWidth>
@@ -233,9 +268,11 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
           <Grid item xs={6} sm={4}>
             <TextField label="Cor" value={form.color} onChange={muda("color")} variant="outlined" margin="dense" fullWidth />
           </Grid>
+          {!novo && (
           <Grid item xs={6} sm={4}>
             <TextField label="Saúde da bateria (%)" value={form.batteryHealth} onChange={muda("batteryHealth")} variant="outlined" margin="dense" fullWidth type="number" inputProps={{ min: 0, max: 100 }} />
           </Grid>
+          )}
           {ehNotebook && (
             <Grid item xs={6} sm={4}>
               <TextField label="Ciclos de bateria" value={form.batteryCycles} onChange={muda("batteryCycles")} variant="outlined" margin="dense" fullWidth type="number" inputProps={{ min: 0 }} helperText="Informações do Sistema › Energia" />
@@ -243,13 +280,13 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
           )}
           <Grid item xs={12} sm={6}>
             <TextField
-              label={comImei ? "IMEI 1" : "Número de série"}
+              label={`${comImei ? "IMEI 1" : "Número de série"}${novo ? " (opcional)" : ""}`}
               value={form.imei1}
               onChange={muda("imei1")}
               variant="outlined"
               margin="dense"
               fullWidth
-              required
+              required={!novo}
               error={Boolean(imeiSuspeito)}
               helperText={
                 imeiSuspeito
@@ -271,7 +308,7 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
             <>
               <Grid item xs={12} sm={4}>
                 <TextField
-                  label="Valor pago ao vendedor"
+                  label={novo ? "Custo do aparelho" : "Valor pago ao vendedor"}
                   value={form.purchasePrice}
                   onChange={muda("purchasePrice")}
                   variant="outlined"
@@ -279,7 +316,11 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
                   fullWidth
                   required
                   InputProps={{ startAdornment: <span style={{ marginRight: 4 }}>R$</span> }}
-                  helperText="Vira o custo base e uma despesa no Caixa."
+                  helperText={
+                    !novo && sugestao.troca
+                      ? `Tabela de troca: ${sugestao.troca.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}. Vira o custo e uma despesa no Caixa.`
+                      : "Vira o custo base e uma despesa no Caixa."
+                  }
                 />
               </Grid>
               {!editando && (
@@ -302,7 +343,35 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
               margin="dense"
               fullWidth
               InputProps={{ startAdornment: <span style={{ marginRight: 4 }}>R$</span> }}
-              helperText="Opcional; sugerido na hora de vender."
+              helperText={
+                sugestao.preco
+                  ? `Tabela da loja: ${sugestao.preco.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}${form.askingPrice === "" ? " — vale este se ficar em branco" : ""}`
+                  : "Opcional; sugerido na hora de vender."
+              }
+            />
+          </Grid>
+          <Grid item xs={12} sm={4}>
+            <TextField
+              label="Garantia na venda (dias)"
+              value={form.warrantyPlanDays}
+              onChange={muda("warrantyPlanDays")}
+              variant="outlined"
+              margin="dense"
+              fullWidth
+              type="number"
+              inputProps={{ min: 0, max: 3650 }}
+              helperText={novo ? "Ex.: 365 para 1 ano." : "Em branco: a garantia padrão da loja."}
+            />
+          </Grid>
+          <Grid item xs={12} sm={8}>
+            <TextField
+              label="Texto da garantia no termo (opcional)"
+              value={form.warrantyNote}
+              onChange={muda("warrantyNote")}
+              variant="outlined"
+              margin="dense"
+              fullWidth
+              placeholder={novo ? "1 ano de garantia Apple, com nota fiscal" : "6 meses de garantia pela loja"}
             />
           </Grid>
         </Grid>
@@ -319,8 +388,8 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
           <TextField label="Outros" value={form.accessoriesOther} onChange={muda("accessoriesOther")} margin="dense" size="small" />
         </div>
 
-        <div className={classes.secao}>3. Condições declaradas e verificadas</div>
-        {condicoesDoTipo(form.deviceType).map((c) => (
+        {!novo && <div className={classes.secao}>3. Condições declaradas e verificadas</div>}
+        {!novo && condicoesDoTipo(form.deviceType).map((c) => (
           <div key={c.campo} className={classes.condicao}>
             <span className={classes.rotuloCondicao}>{c.rotulo}</span>
             {c.opcoes.map((o) => (
@@ -332,8 +401,8 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
             ))}
           </div>
         ))}
-        <TextField label="Observação técnica" value={form.technicalNote} onChange={muda("technicalNote")} variant="outlined" margin="dense" fullWidth multiline minRows={2} />
-        <div className={classes.secao}>4. Fotos do aparelho recebido</div>
+        {!novo && <TextField label="Observação técnica" value={form.technicalNote} onChange={muda("technicalNote")} variant="outlined" margin="dense" fullWidth multiline minRows={2} />}
+        <div className={classes.secao}>{novo ? "2. Fotos (opcional)" : "4. Fotos do aparelho recebido"}</div>
         {editando ? (
           <UsedDevicePhotos
             etapa="compra"
@@ -351,7 +420,7 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
       <DialogActions>
         <Button onClick={onClose} disabled={salvando}>Cancelar</Button>
         <Button onClick={salvar} color="primary" variant="contained" disabled={salvando}>
-          {salvando ? <CircularProgress size={20} /> : editando ? "Salvar" : "Registrar compra"}
+          {salvando ? <CircularProgress size={20} /> : editando ? "Salvar" : novo ? "Cadastrar" : "Registrar compra"}
         </Button>
       </DialogActions>
     </Dialog>

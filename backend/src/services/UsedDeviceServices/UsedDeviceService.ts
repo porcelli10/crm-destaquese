@@ -5,6 +5,7 @@ import UsedDevice from "../../models/UsedDevice";
 import UsedDeviceCost from "../../models/UsedDeviceCost";
 import UsedDevicePhoto from "../../models/UsedDevicePhoto";
 import { urlDaFoto } from "./FotosDoAparelhoService";
+import { precoSugerido } from "./TabelaDePrecosService";
 import Product from "../../models/Product";
 import Contact from "../../models/Contact";
 import User from "../../models/User";
@@ -59,7 +60,26 @@ import { logger } from "../../utils/logger";
  */
 
 const CATEGORIA_COMPRA = "Compra de aparelhos usados";
+const CATEGORIA_COMPRA_NOVO = "Compra de aparelhos novos";
 const CATEGORIA_VENDA = "Venda de aparelhos usados";
+const CATEGORIA_VENDA_NOVO = "Venda de aparelhos novos";
+
+/** "usado" | "novo" (2026-12-03). Qualquer outro valor é usado. */
+export const condicaoDoAparelho = (v: any): "usado" | "novo" =>
+  String(v ?? "").toLowerCase() === "novo" ? "novo" : "usado";
+
+const garantiaDoCadastro = (v: any): number | null => {
+  if (v === undefined || v === null || v === "") return null;
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n) || n < 0 || n > 3650) {
+    throw new AppError("Garantia inválida (dias, de 0 a 3650).");
+  }
+  return n;
+};
+
+/** "IMEI 123…" no texto do Caixa, ou nada quando o novo não tem IMEI. */
+const identificadorNoCaixa = (a: UsedDevice) =>
+  a.imei1 ? ` (${rotuloDoIdentificador(a.deviceType)} ${a.imei1})` : "";
 const CATEGORIA_MANUTENCAO = "Manutenção de aparelhos usados";
 
 export const CHAVE_CIDADE = "usedDeviceTermCity";
@@ -129,6 +149,9 @@ export const serializar = (a: UsedDevice, admin: boolean) => {
     number: a.number,
     numero: numeroDoAparelho(a.number),
     status: a.status,
+    condition: condicaoDoAparelho(a.condition),
+    warrantyPlanDays: a.warrantyPlanDays ?? null,
+    warrantyNote: a.warrantyNote || null,
     rotulo: rotuloDoAparelho(a),
     brand: a.brand,
     model: a.model,
@@ -241,6 +264,7 @@ interface Listagem {
   companyId: number;
   admin: boolean;
   status?: string;
+  condicao?: string;
   searchParam?: string;
   pageNumber?: string | number;
 }
@@ -251,10 +275,13 @@ export const listarAparelhos = async ({
   companyId,
   admin,
   status,
+  condicao,
   searchParam,
   pageNumber
 }: Listagem) => {
   const where: any = { companyId };
+
+  if (condicao === "novo" || condicao === "usado") where.condition = condicao;
 
   if (status && ["disponivel", "vendido", "cancelado"].includes(status)) {
     where.status = status;
@@ -269,6 +296,7 @@ export const listarAparelhos = async ({
     where[Op.or] = [
       { model: { [Op.iLike]: termo } },
       { brand: { [Op.iLike]: termo } },
+      { color: { [Op.iLike]: termo } },
       { sellerName: { [Op.iLike]: termo } },
       { buyerName: { [Op.iLike]: termo } },
       ...(digitos.length >= 4
@@ -387,6 +415,9 @@ const camposDoAparelho = (d: Record<string, any>) => {
   if (d.batteryHealth !== undefined) campos.batteryHealth = saudeDaBateria(d.batteryHealth);
   if (d.batteryCycles !== undefined) campos.batteryCycles = ciclosDaBateria(d.batteryCycles);
   if (d.deviceType !== undefined) campos.deviceType = tipoDeAparelho(d.deviceType);
+  if (d.condition !== undefined) campos.condition = condicaoDoAparelho(d.condition);
+  if (d.warrantyPlanDays !== undefined) campos.warrantyPlanDays = garantiaDoCadastro(d.warrantyPlanDays);
+  if (d.warrantyNote !== undefined) campos.warrantyNote = texto(d.warrantyNote);
   if (d.accessories !== undefined) {
     campos.accessories = JSON.stringify(listaDeChaves(d.accessories, ACESSORIOS_DA_COMPRA));
   }
@@ -415,19 +446,35 @@ interface Compra {
 
 export const comprarAparelho = async ({ companyId, userId, dados }: Compra) => {
   const campos = camposDoAparelho(dados);
+  const novo = condicaoDoAparelho(dados.condition) === "novo";
+  campos.condition = novo ? "novo" : "usado";
 
   if (!campos.model) throw new AppError("Informe a marca/modelo do aparelho.");
-  if (!campos.imei1) {
+  // Novo não tem vendedor nem exige IMEI (decisão do Fabio, 2026-12-03).
+  if (!campos.imei1 && !novo) {
     throw new AppError(
       usaImei(campos.deviceType)
         ? "Informe o IMEI 1 do aparelho."
         : "Informe o número de série do aparelho."
     );
   }
-  if (!campos.sellerName) throw new AppError("Informe o nome do vendedor.");
+  if (!campos.sellerName && !novo) throw new AppError("Informe o nome do vendedor.");
 
   const preco = dinheiro(dados.purchasePrice);
-  if (preco <= 0) throw new AppError("Informe o valor pago ao vendedor.");
+  if (preco <= 0) {
+    throw new AppError(novo ? "Informe o custo do aparelho." : "Informe o valor pago ao vendedor.");
+  }
+
+  // Sem preço de venda digitado, vale o da tabela de preços da loja.
+  if (!campos.askingPrice) {
+    campos.askingPrice = await precoSugerido(
+      companyId,
+      campos.condition,
+      campos.model,
+      campos.capacity,
+      campos.color
+    );
+  }
 
   const sellerContactId = await contatoDaEmpresa(dados.sellerContactId, companyId);
   await conferirImeiLivre(companyId, [campos.imei1, campos.imei2]);
@@ -472,13 +519,15 @@ export const comprarAparelho = async ({ companyId, userId, dados }: Compra) => {
   const entrada = await FinancialEntry.create({
     companyId,
     type: "despesa",
-    description: `Compra do aparelho nº ${numeroDoAparelho(aparelho.number)} — ${rotuloDoAparelho(aparelho)} (${rotuloDoIdentificador(aparelho.deviceType)} ${aparelho.imei1})`,
-    category: CATEGORIA_COMPRA,
+    description: `Compra do aparelho${novo ? " novo" : ""} nº ${numeroDoAparelho(aparelho.number)} — ${rotuloDoAparelho(aparelho)}${identificadorNoCaixa(aparelho)}`,
+    category: novo ? CATEGORIA_COMPRA_NOVO : CATEGORIA_COMPRA,
     amount: preco,
     dueDate: hoje(),
     paidAt: hoje(),
     paymentMethod: formaDePagamento(dados.purchasePaymentMethod),
-    notes: `Vendedor: ${aparelho.sellerName}${sellerDocument ? ` (${sellerDocument})` : ""}`,
+    notes: aparelho.sellerName
+      ? `Vendedor: ${aparelho.sellerName}${sellerDocument ? ` (${sellerDocument})` : ""}`
+      : null,
     contactId: sellerContactId,
     userId
   } as any);
@@ -502,16 +551,19 @@ export const atualizarAparelho = async (
   }
 
   const campos = camposDoAparelho(dados);
+  const novo = (campos.condition ?? condicaoDoAparelho(aparelho.condition)) === "novo";
 
   if (campos.model === null) throw new AppError("Informe a marca/modelo do aparelho.");
-  if (campos.imei1 === null) {
+  if (!novo && (campos.imei1 === null || (campos.imei1 === undefined && !aparelho.imei1))) {
     throw new AppError(
       usaImei(campos.deviceType ?? aparelho.deviceType)
         ? "Informe o IMEI 1 do aparelho."
         : "Informe o número de série do aparelho."
     );
   }
-  if (campos.sellerName === null) throw new AppError("Informe o nome do vendedor.");
+  if (!novo && (campos.sellerName === null || (campos.sellerName === undefined && !aparelho.sellerName))) {
+    throw new AppError("Informe o nome do vendedor.");
+  }
 
   if (dados.sellerContactId !== undefined) {
     campos.sellerContactId = await contatoDaEmpresa(dados.sellerContactId, companyId);
@@ -528,7 +580,9 @@ export const atualizarAparelho = async (
   // O valor pago é custo: só admin corrige, e a despesa do Caixa acompanha.
   if (dados.purchasePrice !== undefined && admin) {
     const preco = dinheiro(dados.purchasePrice);
-    if (preco <= 0) throw new AppError("Informe o valor pago ao vendedor.");
+    if (preco <= 0) {
+      throw new AppError(novo ? "Informe o custo do aparelho." : "Informe o valor pago ao vendedor.");
+    }
     if (preco !== numero(aparelho.purchasePrice)) {
       campos.purchasePrice = preco;
       if (aparelho.purchaseEntryId) {
@@ -726,9 +780,10 @@ export const venderAparelho = async ({ companyId, userId, deviceId, dados }: Ven
   const buyerContactId = await contatoDaEmpresa(dados.buyerContactId, companyId);
   const config = await lerConfiguracao(companyId);
 
+  // Sem garantia digitada na venda: a do cadastro, senão a padrão da loja.
   const garantia =
     dados.warrantyDays === undefined || dados.warrantyDays === null || dados.warrantyDays === ""
-      ? config.garantiaDias
+      ? aparelho.warrantyPlanDays ?? config.garantiaDias
       : Math.round(Number(dados.warrantyDays));
   if (!Number.isFinite(garantia) || garantia < 0 || garantia > 3650) {
     throw new AppError("Garantia inválida (dias).");
@@ -766,8 +821,8 @@ export const venderAparelho = async ({ companyId, userId, deviceId, dados }: Ven
   const entrada = await FinancialEntry.create({
     companyId,
     type: "receita",
-    description: `Venda do aparelho nº ${numeroDoAparelho(aparelho.number)} — ${rotuloDoAparelho(aparelho)} (${rotuloDoIdentificador(aparelho.deviceType)} ${aparelho.imei1})`,
-    category: CATEGORIA_VENDA,
+    description: `Venda do aparelho${aparelho.condition === "novo" ? " novo" : ""} nº ${numeroDoAparelho(aparelho.number)} — ${rotuloDoAparelho(aparelho)}${identificadorNoCaixa(aparelho)}`,
+    category: aparelho.condition === "novo" ? CATEGORIA_VENDA_NOVO : CATEGORIA_VENDA,
     amount: preco,
     dueDate: hoje(),
     paidAt: hoje(),
