@@ -22,6 +22,15 @@
  * Um ouvinte só, no documento: pega botão que aparece depois (popup,
  * carrossel) e não conta duas vezes o link que também tem `data-whatsapp`.
  *
+ * ## Convive com o trecho ANTIGO na mesma página
+ *
+ * O trecho antigo (colado inteiro) ouve no próprio botão `[data-whatsapp]` e
+ * chama `preventDefault`. Este ouve no documento, na fase de BOLHA — ou seja,
+ * depois dele — e desiste quando o clique já veio com `defaultPrevented`.
+ * Resultado: botão marcado continua com o antigo, o resto fica com este, e
+ * nenhum clique é registrado duas vezes. Não use a fase de captura aqui: ela
+ * rodaria antes do antigo e os dois registrariam o mesmo clique.
+ *
  * ## Configuração pela própria tag
  *
  * `data-chave` (obrigatória), `data-numero` e `data-texto`. O endereço do CRM
@@ -103,10 +112,17 @@ export const SCRIPT_DA_LANDING = `(function () {
     e.preventDefault();
     registrar();
     abrir(numero, wa ? wa.texto : TEXTO, alvo.getAttribute("target") === "_blank");
-  }, true);
+  });
+
+  // O trecho antigo, colado inteiro na página, também pode ouvir o Joinchat
+  // (a IBTECH acrescentou à mão). O evento dele nem sempre é cancelável, então
+  // o defaultPrevented não basta: com o antigo presente, o Joinchat é dele.
+  var antigoNaPagina = Array.prototype.some.call(
+    document.querySelectorAll("script:not([src])"),
+    function (s) { return (s.textContent || "").indexOf("/public/clique/") >= 0; });
 
   document.addEventListener("joinchat:open", function (e) {
-    if (!NUMERO) return;
+    if (!NUMERO || e.defaultPrevented || antigoNaPagina) return;
     if (e.detail && e.detail.chat_channel && e.detail.chat_channel !== "whatsapp") return;
     if (e.preventDefault) e.preventDefault();
     registrar();
