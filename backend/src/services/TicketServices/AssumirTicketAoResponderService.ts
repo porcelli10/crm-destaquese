@@ -66,6 +66,9 @@ const AssumirTicketAoResponderService = async (
   const semDono = ticket.status === "open" && !ticket.userId;
   if (ticket.status !== "pending" && !semDono) return;
   if (!userId) return;
+  // 2026-12-03: pendente que JÁ tem dono (rateio, aceite em nome de alguém)
+  // não é tomado por quem responder — responder não puxa conversa de colega.
+  if (ticket.userId && Number(ticket.userId) !== Number(userId)) return;
   try {
     const setting = await ListSettingsServiceOne({
       companyId,

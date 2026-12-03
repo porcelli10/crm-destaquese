@@ -37,6 +37,7 @@ import AcaoEmLoteNoKanbanService, {
 } from "../services/TicketServices/AcaoEmLoteNoKanbanService";
 import { salaDeFila } from "../libs/salasDeSocket";
 import ValidarDestinoDoTicketService from "../services/TicketServices/ValidarDestinoDoTicketService";
+import TravaDeDonoDoTicketService from "../services/TicketServices/TravaDeDonoDoTicketService";
 import TravaDaRaiaAoFinalizarService from "../services/TicketServices/TravaDaRaiaAoFinalizarService";
 import { resolverPeriodo } from "../helpers/periodoDoRelatorio";
 
@@ -895,7 +896,16 @@ export const update = async (
 ): Promise<Response> => {
   const { ticketId } = req.params;
   const ticketData: TicketData = req.body;
-  const { companyId, id} = req.user;
+  const { companyId, id, profile } = req.user;
+
+  // Atendimento com dono não é puxado por outro atendente (só admin repassa).
+  await TravaDeDonoDoTicketService({
+    ticketId,
+    companyId,
+    actionUserId: id,
+    actionProfile: profile,
+    novoUserId: ticketData.userId
+  });
 
   /*
    * `enviarSaudacao` é opção DA REQUISIÇÃO, não campo do atendimento — por
