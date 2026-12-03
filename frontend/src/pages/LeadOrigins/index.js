@@ -327,90 +327,14 @@ const LeadOrigins = () => {
    * isso.
    */
   const trechoDaLanding = instalacao
-    ? `<!-- Rastreamento de origem — Destaque-se CRM.
-     Cole antes de </body>.
-     Captura sozinho todo link de WhatsApp da página (wa.me,
-     api.whatsapp.com) e também qualquer elemento com data-whatsapp.
-     NUMERO e TEXTO só valem para botão que não é link do WhatsApp. -->
-<script>
-(function () {
-  var CHAVE  = "${instalacao.chave}";
-  var CRM    = "${instalacao.backendUrl}";
-  var NUMERO = "5592999999999";
-  var TEXTO  = "Olá! Quero um orçamento";
-
-  var p = new URLSearchParams(location.search);
-  var codigo = (Math.random().toString(36).slice(2) +
-                Math.random().toString(36).slice(2)).slice(0, 8);
-
-  // Número e texto do próprio link do WhatsApp; null se não for um.
-  function doWhatsapp(href) {
-    try {
-      var u = new URL(href, location.href);
-      var host = u.hostname.replace(/^www[.]/, "");
-      if (host === "wa.me") {
-        return { numero: u.pathname.split("/")[1] || "",
-                 texto: u.searchParams.get("text") || "" };
-      }
-      if (host === "api.whatsapp.com" || host === "web.whatsapp.com" ||
-          u.protocol === "whatsapp:") {
-        return { numero: u.searchParams.get("phone") || "",
-                 texto: u.searchParams.get("text") || "" };
-      }
-    } catch (err) {}
-    return null;
-  }
-
-  function registrar() {
-    try {
-      navigator.sendBeacon(CRM + "/public/clique/" + CHAVE, JSON.stringify({
-        codigo:       codigo,
-        gclid:        p.get("gclid")        || "",
-        wbraid:       p.get("wbraid")       || "",
-        gbraid:       p.get("gbraid")       || "",
-        utm_source:   p.get("utm_source")   || "",
-        utm_medium:   p.get("utm_medium")   || "",
-        utm_campaign: p.get("utm_campaign") || "",
-        utm_content:  p.get("utm_content")  || "",
-        utm_term:     p.get("utm_term")     || "",
-        pagina:       location.href
-      }));
-    } catch (err) { /* o link tem de abrir mesmo se o registro falhar */ }
-  }
-
-  function abrir(numero, texto, novaAba) {
-    var url = "https://wa.me/" + String(numero).replace(/[^0-9]/g, "") +
-      "?text=" + encodeURIComponent((texto ? texto + " " : "") + "[g" + codigo + "]");
-    if (novaAba && window.open(url, "_blank")) return;
-    location.href = url;
-  }
-
-  // Um ouvinte só, no documento: pega também botão que aparece depois
-  // (popup, carrossel) e não conta duas vezes o link que tem data-whatsapp.
-  document.addEventListener("click", function (e) {
-    if (e.defaultPrevented || e.button !== 0 ||
-        e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-    var alvo = e.target && e.target.closest
-      ? e.target.closest("a[href], [data-whatsapp]") : null;
-    if (!alvo) return;
-    var wa = alvo.href ? doWhatsapp(alvo.getAttribute("href")) : null;
-    if (!wa && !alvo.hasAttribute("data-whatsapp")) return;
-    e.preventDefault();
-    registrar();
-    abrir((wa && wa.numero) || NUMERO,
-          wa ? wa.texto : TEXTO,
-          alvo.target === "_blank");
-  }, true);
-
-  // Botão flutuante do plugin Joinchat, que não é um link.
-  document.addEventListener("joinchat:open", function (e) {
-    if (e.detail && e.detail.chat_channel && e.detail.chat_channel !== "whatsapp") return;
-    if (e.preventDefault) e.preventDefault();
-    registrar();
-    abrir(NUMERO, TEXTO, false);
-  });
-})();
-</script>`
+    ? `<!-- Rastreamento de origem — Destaque-se CRM. Cole antes de </body>.
+     Captura sozinho todo link de WhatsApp da página (wa.me, api.whatsapp.com)
+     e qualquer elemento com data-whatsapp. data-numero e data-texto só valem
+     para botão que não é link do WhatsApp (e para o Joinchat). -->
+<script src="${instalacao.backendUrl}/landing/clique.js" async
+  data-chave="${instalacao.chave}"
+  data-numero="5592999999999"
+  data-texto="Olá! Quero um orçamento"></script>`
     : "";
 
   const copiarTrecho = () => {
@@ -582,8 +506,9 @@ const LeadOrigins = () => {
             sozinho todo link de WhatsApp da página (<code>wa.me</code>,{" "}
             <code>api.whatsapp.com</code>), mantendo o número e o texto de cada
             botão, e também qualquer elemento com <code>data-whatsapp</code>.
-            Editar a página depois não quebra o rastreamento. Quem instalou a
-            versão antiga deve colar esta no lugar.
+            Editar a página depois não quebra o rastreamento, e as melhorias
+            chegam sozinhas: a lógica é carregada do CRM. Quem instalou a
+            versão antiga (o script inteiro colado) deve trocá-la por esta.
           </Typography>
           <pre className={classes.trecho}>{trechoDaLanding}</pre>
           <Typography variant="body2" className={classes.aviso}>

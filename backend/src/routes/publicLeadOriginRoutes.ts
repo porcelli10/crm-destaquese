@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 
 import * as PublicLeadOriginController from "../controllers/PublicLeadOriginController";
+import { SCRIPT_DA_LANDING } from "../helpers/scriptDaLanding";
 
 const publicLeadOriginRoutes = express.Router();
 
@@ -41,5 +42,19 @@ publicLeadOriginRoutes.options(
   "/public/clique/:chave",
   cors({ origin: true, credentials: false })
 );
+
+/*
+ * O script que a landing carrega. Fica FORA de `/public`: o express.static
+ * vem antes das rotas, e um arquivo enviado chamado "clique.js" passaria na
+ * frente desta rota (e ainda baixaria como anexo). Cache curto: é ele que
+ * leva uma correção a todas as landings depois de um deploy.
+ */
+publicLeadOriginRoutes.get("/landing/clique.js", (_req, res) => {
+  res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=600");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  res.send(SCRIPT_DA_LANDING);
+});
 
 export default publicLeadOriginRoutes;
