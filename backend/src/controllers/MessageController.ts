@@ -45,6 +45,7 @@ import {
 } from "../helpers/assinaturaDoAgente";
 import ListSettingsServiceOne from "../services/SettingServices/ListSettingsServiceOne";
 import AutorDaRespostaNoPainelService from "../services/TicketServices/AutorDaRespostaNoPainelService";
+import TravaDeEnvioNoTicketService from "../services/TicketServices/TravaDeEnvioNoTicketService";
 import CheckContactNumber from "../services/WbotServices/CheckNumber";
 import CheckIsValidContact from "../services/WbotServices/CheckIsValidContact";
 import GetProfilePicUrl from "../services/WbotServices/GetProfilePicUrl";
@@ -220,6 +221,10 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
 
   const ticket = await ShowTicketService(ticketId, companyId);
+
+  // Atendimento de outra pessoa: nada sai (nem /encerrar). Antes de marcar
+  // como lido, que também é ação de quem atende.
+  await TravaDeEnvioNoTicketService(ticket, Number(req.user?.id), companyId);
 
   SetTicketMessagesAsRead(ticket);
 
@@ -728,6 +733,12 @@ export const enviarLocalizacao = async (
   const { ticketId } = req.params;
   const { companyId, id: userId } = req.user;
   const { localizacao, nome, endereco } = req.body || {};
+
+  await TravaDeEnvioNoTicketService(
+    await ShowTicketService(ticketId, companyId),
+    Number(userId),
+    companyId
+  );
 
   const mensagem = await EnviarLocalizacaoService({
     ticketId: Number(ticketId),

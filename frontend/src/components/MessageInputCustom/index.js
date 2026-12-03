@@ -668,6 +668,9 @@ const CustomInput = (props) => {
     if (ticketStatus === "open") {
       return i18n.t("messagesInput.placeholderOpen");
     }
+    if (ticketStatus === "bloqueado") {
+      return "Atendimento de outro atendente";
+    }
     return i18n.t("messagesInput.placeholderClosed");
   };
 
@@ -805,6 +808,20 @@ const MessageInputCustom = (props) => {
     escolhaLigada && ticketUser?.name && ticketUser?.id !== user?.id
       ? ticketUser.name
       : user?.name;
+
+  /*
+   * Atendimento de OUTRA pessoa: só o dono escreve (2026-12-03, nem admin). O
+   * servidor recusa de qualquer jeito (`TravaDeEnvioNoTicketService`); aqui o
+   * campo trava e diz por quê. Com "Escolher o atendente ao aceitar" ligado o
+   * login é o do balcão, e escrever no ticket de outro é o normal.
+   */
+  const donoId = Number(ticketUser?.id) || null;
+  const bloqueadoPorDono =
+    ticketStatus === "open" &&
+    !!donoId &&
+    donoId !== Number(user?.id) &&
+    !escolhaLigada;
+  const statusDoCampo = bloqueadoPorDono ? "bloqueado" : ticketStatus;
 
   useEffect(() => {
     inputRef.current.focus();
@@ -1141,11 +1158,23 @@ const MessageInputCustom = (props) => {
   };
 
   const disableOption = () => {
-    return loading || recording || ticketStatus !== "open";
+    return loading || recording || statusDoCampo !== "open";
   };
 
   const renderErroDeEnvio = () => {
-    if (!erroDeEnvio) return null;
+    if (!erroDeEnvio) {
+      if (!bloqueadoPorDono) return null;
+      return (
+        <div className={classes.erroDeEnvio} role="status">
+          <ErrorOutlineIcon className={classes.erroDeEnvioIcone} />
+          <span className={classes.erroDeEnvioTexto}>
+            {`Este atendimento está com ${
+              ticketUser?.name || "outro atendente"
+            }. Só quem atende pode responder — peça a transferência.`}
+          </span>
+        </div>
+      );
+    }
 
     return (
       // role="alert" para o leitor de tela anunciar: quem não vê a cor
@@ -1187,7 +1216,7 @@ const MessageInputCustom = (props) => {
         <IconButton
           aria-label="showRecorder"
           component="span"
-          disabled={loading || ticketStatus !== "open"}
+          disabled={loading || statusDoCampo !== "open"}
           onClick={() => setReplyingMessage(null)}
         >
           <ClearIcon className={classes.sendMessageIcons} />
@@ -1356,7 +1385,7 @@ const MessageInputCustom = (props) => {
           <IconButton
             aria-label="send-template"
             component="span"
-            disabled={loading || ticketStatus !== "open"}
+            disabled={loading || statusDoCampo !== "open"}
             onClick={() => setTemplateModalOpen(true)}
             title="Enviar template"
           >
@@ -1372,7 +1401,7 @@ const MessageInputCustom = (props) => {
           <IconButton
             aria-label="schedule-message"
             component="span"
-            disabled={loading || ticketStatus !== "open"}
+            disabled={loading || statusDoCampo !== "open"}
             onClick={() => {
               // Leva o que já está digitado para o modal e limpa o campo: se o
               // atendente vai agendar, não deve sobrar texto para enviar agora.
@@ -1409,7 +1438,7 @@ const MessageInputCustom = (props) => {
             loading={loading}
             inputRef={inputRef}
             ticketId={ticketId}
-            ticketStatus={ticketStatus}
+            ticketStatus={statusDoCampo}
             inputMessage={inputMessage}
             setInputMessage={setInputMessage}
             // handleChangeInput={handleChangeInput}
@@ -1425,7 +1454,7 @@ const MessageInputCustom = (props) => {
             inputMessage={inputMessage}
             loading={loading}
             recording={recording}
-            ticketStatus={ticketStatus}
+            ticketStatus={statusDoCampo}
             handleSendMessage={handleSendMessage}
             handleCancelAudio={handleCancelAudio}
             handleUploadAudio={handleUploadAudio}
