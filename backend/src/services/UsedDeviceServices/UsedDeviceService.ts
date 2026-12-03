@@ -455,10 +455,10 @@ export const comprarAparelho = async ({ companyId, userId, dados }: Compra) => {
   // 2026-12-03): o seminovo que a loja já tinha entra sem eles. O termo de
   // aquisição é que exige vendedor (ver o controller).
 
+  // Custo opcional (decisão do Fabio, 2026-12-03): sem ele o aparelho entra
+  // com custo 0 e nada vai para o Caixa. O lucro na Margem fica = preço até
+  // alguém informar o custo.
   const preco = dinheiro(dados.purchasePrice);
-  if (preco <= 0) {
-    throw new AppError(novo ? "Informe o custo do aparelho." : "Informe o valor pago ao vendedor.");
-  }
 
   // Sem preço de venda digitado, vale o da tabela de preços da loja.
   if (!campos.askingPrice) {
@@ -511,6 +511,8 @@ export const comprarAparelho = async ({ companyId, userId, dados }: Compra) => {
 
   if (!aparelho) throw new AppError("Não foi possível numerar o aparelho. Tente de novo.");
 
+  if (preco <= 0) return carregarAparelho(aparelho.id, companyId);
+
   const entrada = await FinancialEntry.create({
     companyId,
     type: "despesa",
@@ -535,57 +537,70 @@ export const comprarAparelho = async ({ companyId, userId, dados }: Compra) => {
 // ---------- Entrada no estoque pela tabela de preços ----------
 
 const MAX_UNIDADES_POR_VEZ = 50;
+const MAX_UNIDADES_NO_LOTE = 300;
 
 /**
- * "Adicionar ao estoque" numa linha da tabela (2026-12-03, Fast Buy Cell):
- * cria N unidades do modelo, cada uma pelo caminho de sempre (`comprarAparelho`,
- * com número, despesa no Caixa e preço da tabela). Lacrado entra como novo;
+ * "Adicionar ao estoque" em massa pela tabela (2026-12-03, Fast Buy Cell):
+ * cada linha com quantidade vira N unidades, cada uma pelo caminho de sempre
+ * (`comprarAparelho`, com número e o preço da tabela). Sem custo nem garantia
+ * — completados depois em cada aparelho, se a loja quiser. Lacrado entra como novo;
  * seminovo entra como usado, sem vendedor — a loja já tinha o aparelho.
  */
 export const adicionarAoEstoquePelaTabela = async ({
   companyId,
   userId,
-  priceId,
-  dados
+  itens
 }: {
   companyId: number;
   userId: number;
-  priceId: number | string;
-  dados: Record<string, any>;
+  itens: { id: any; quantidade: any }[];
 }) => {
-  const linha = await DevicePrice.findOne({ where: { id: priceId, companyId } });
-  if (!linha || !["seminovo", "lacrado"].includes(linha.kind)) {
-    throw new AppError("Modelo não encontrado na tabela de preços.", 404);
+  if (!Array.isArray(itens) || !itens.length) {
+    throw new AppError("Informe a quantidade de pelo menos um modelo.");
   }
 
-  const quantidade = Math.round(Number(dados.quantidade));
-  if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > MAX_UNIDADES_POR_VEZ) {
-    throw new AppError(`Informe a quantidade (1 a ${MAX_UNIDADES_POR_VEZ}).`);
+  // Tudo conferido ANTES de criar o primeiro: um id errado na linha 20 não
+  // pode deixar metade do lote no estoque.
+  const pedidos: { linha: DevicePrice; quantidade: number }[] = [];
+  let total = 0;
+  for (const item of itens) {
+    const quantidade = Math.round(Number(item?.quantidade));
+    if (!quantidade) continue;
+    if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > MAX_UNIDADES_POR_VEZ) {
+      throw new AppError(`Quantidade inválida (1 a ${MAX_UNIDADES_POR_VEZ} por modelo).`);
+    }
+    // eslint-disable-next-line no-await-in-loop
+    const linha = await DevicePrice.findOne({ where: { id: item.id, companyId } });
+    if (!linha || !["seminovo", "lacrado"].includes(linha.kind)) {
+      throw new AppError("Modelo não encontrado na tabela de preços.", 404);
+    }
+    pedidos.push({ linha, quantidade });
+    total += quantidade;
   }
-  if (dinheiro(dados.purchasePrice) <= 0) throw new AppError("Informe o custo de cada aparelho.");
+  if (!pedidos.length) throw new AppError("Informe a quantidade de pelo menos um modelo.");
+  if (total > MAX_UNIDADES_NO_LOTE) {
+    throw new AppError(`No máximo ${MAX_UNIDADES_NO_LOTE} aparelhos por vez.`);
+  }
 
   const criados: UsedDevice[] = [];
-  for (let i = 0; i < quantidade; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
-    const aparelho = await comprarAparelho({
-      companyId,
-      userId,
-      dados: {
-        condition: linha.kind === "lacrado" ? "novo" : "usado",
-        deviceType: "celular",
-        brand: /iphone/i.test(linha.model) ? "Apple" : dados.brand,
-        model: linha.model,
-        capacity: linha.capacity,
-        color: texto(dados.color) || linha.color,
-        purchasePrice: dados.purchasePrice,
-        purchasePaymentMethod: dados.purchasePaymentMethod,
-        askingPrice: dados.askingPrice ?? linha.price,
-        batteryHealth: dados.batteryHealth,
-        warrantyPlanDays: dados.warrantyPlanDays,
-        warrantyNote: dados.warrantyNote
-      }
-    });
-    criados.push(aparelho);
+  for (const { linha, quantidade } of pedidos) {
+    for (let i = 0; i < quantidade; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      const aparelho = await comprarAparelho({
+        companyId,
+        userId,
+        dados: {
+          condition: linha.kind === "lacrado" ? "novo" : "usado",
+          deviceType: "celular",
+          brand: /iphone/i.test(linha.model) ? "Apple" : null,
+          model: linha.model,
+          capacity: linha.capacity,
+          color: linha.color,
+          askingPrice: linha.price
+        }
+      });
+      criados.push(aparelho);
+    }
   }
   return criados;
 };
@@ -623,16 +638,30 @@ export const atualizarAparelho = async (
   // O valor pago é custo: só admin corrige, e a despesa do Caixa acompanha.
   if (dados.purchasePrice !== undefined && admin) {
     const preco = dinheiro(dados.purchasePrice);
-    if (preco <= 0) {
-      throw new AppError(novo ? "Informe o custo do aparelho." : "Informe o valor pago ao vendedor.");
-    }
     if (preco !== numero(aparelho.purchasePrice)) {
       campos.purchasePrice = preco;
-      if (aparelho.purchaseEntryId) {
+      if (aparelho.purchaseEntryId && preco > 0) {
         await FinancialEntry.update(
           { amount: preco },
           { where: { id: aparelho.purchaseEntryId, companyId } }
         );
+      } else if (aparelho.purchaseEntryId) {
+        // Custo zerado: a despesa sai do Caixa.
+        await FinancialEntry.destroy({ where: { id: aparelho.purchaseEntryId, companyId } });
+        campos.purchaseEntryId = null;
+      } else if (preco > 0) {
+        // Entrou sem custo (ex.: pela tabela) e agora ganhou: lança a despesa.
+        const entrada = await FinancialEntry.create({
+          companyId,
+          type: "despesa",
+          description: `Compra do aparelho${novo ? " novo" : ""} nº ${numeroDoAparelho(aparelho.number)} — ${rotuloDoAparelho(aparelho)}${identificadorNoCaixa(aparelho)}`,
+          category: novo ? CATEGORIA_COMPRA_NOVO : CATEGORIA_COMPRA,
+          amount: preco,
+          dueDate: hoje(),
+          paidAt: hoje(),
+          userId: aparelho.userId
+        } as any);
+        campos.purchaseEntryId = entrada.id;
       }
     }
   }

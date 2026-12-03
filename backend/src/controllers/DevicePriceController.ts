@@ -58,8 +58,7 @@ export const addToStock = async (req: Request, res: Response): Promise<Response>
   const criados = await adicionarAoEstoquePelaTabela({
     companyId,
     userId: Number(req.user.id),
-    priceId: req.params.id,
-    dados: req.body || {}
+    itens: req.body?.itens
   });
   try {
     criados.forEach(a =>

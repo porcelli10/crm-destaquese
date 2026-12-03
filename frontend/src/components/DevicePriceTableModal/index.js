@@ -21,7 +21,6 @@ import { makeStyles } from "@material-ui/core/styles";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import AddOutlinedIcon from "@material-ui/icons/AddOutlined";
 import CloudUploadOutlinedIcon from "@material-ui/icons/CloudUploadOutlined";
-import AddShoppingCartOutlinedIcon from "@material-ui/icons/AddShoppingCartOutlined";
 import { toast } from "react-toastify";
 
 import api from "../../services/api";
@@ -29,7 +28,6 @@ import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { formatMoney } from "../../helpers/finance";
 import { valorEmReais } from "../../helpers/valorEmReais";
-import { FORMAS_DE_PAGAMENTO } from "../../helpers/aparelhosUsados";
 
 const useStyles = makeStyles((theme) => ({
   barra: { display: "flex", alignItems: "center", gap: 8, margin: theme.spacing(1, 0) },
@@ -96,40 +94,28 @@ const DevicePriceTableModal = ({ open, onClose }) => {
 
   const [simPreco, setSimPreco] = useState("");
 
-  // "Adicionar ao estoque": a linha da tabela vira N aparelhos cadastrados.
-  const [estoque, setEstoque] = useState(null);
+  // Entrada em massa: quantidade por linha, um clique para todas.
+  const [qtd, setQtd] = useState({});
   const [adicionando, setAdicionando] = useState(false);
-  const abrirEstoque = (l) =>
-    setEstoque({
-      linha: l,
-      quantidade: "1",
-      custo: "",
-      cor: l.color || "",
-      pagamento: "PIX",
-      garantiaDias: aba === "lacrado" ? "365" : "",
-      garantiaTexto: "",
-    });
-  const confirmarEstoque = async () => {
+  const totalQtd = Object.values(qtd).reduce((t, v) => t + (Number(v) > 0 ? Math.round(Number(v)) : 0), 0);
+  const adicionarAoEstoque = async () => {
+    const itens = Object.entries(qtd)
+      .filter(([, v]) => Number(v) > 0)
+      .map(([id, v]) => ({ id: Number(id), quantidade: Math.round(Number(v)) }));
+    if (!itens.length) return;
+    if (!window.confirm(`Adicionar ${totalQtd} aparelho${totalQtd > 1 ? "s" : ""} ao estoque, com o preço da tabela?`)) return;
     setAdicionando(true);
     try {
-      const { data } = await api.post(`/used-devices/price-table/${estoque.linha.id}/stock`, {
-        quantidade: Number(estoque.quantidade),
-        purchasePrice: valorEmReais(estoque.custo),
-        purchasePaymentMethod: estoque.pagamento,
-        color: estoque.cor,
-        warrantyPlanDays: estoque.garantiaDias === "" ? null : estoque.garantiaDias,
-        warrantyNote: estoque.garantiaTexto,
-      });
+      const { data } = await api.post("/used-devices/price-table/stock", { itens });
       const n = data.criados.length;
-      toast.success(`${n} aparelho${n > 1 ? "s" : ""} no estoque (nº ${data.criados.map((a) => a.numero).join(", ")}).`);
-      setEstoque(null);
+      toast.success(`${n} aparelho${n > 1 ? "s" : ""} no estoque.`);
+      setQtd({});
     } catch (err) {
       toastError(err);
     } finally {
       setAdicionando(false);
     }
   };
-  const [simTroca, setSimTroca] = useState("");
 
   const aplicar = (data) => {
     setTabela(data);
@@ -268,6 +254,7 @@ const DevicePriceTableModal = ({ open, onClose }) => {
                   <TableCell>Capacidade</TableCell>
                   {configAba.cor && <TableCell>Cor</TableCell>}
                   <TableCell align="right">{aba === "troca" ? "Valor na troca" : "Preço à vista"}</TableCell>
+                  {aba !== "troca" && <TableCell align="center">Qtd. p/ estoque</TableCell>}
                   <TableCell />
                 </TableRow>
               </TableHead>
@@ -311,14 +298,22 @@ const DevicePriceTableModal = ({ open, onClose }) => {
                         formatMoney(valorEmReais(l.price))
                       )}
                     </TableCell>
+                    {aba !== "troca" && (
+                      <TableCell align="center" style={{ width: 90 }}>
+                        {l.id ? (
+                          <TextField
+                            value={qtd[l.id] ?? ""}
+                            onChange={(e) => setQtd((q) => ({ ...q, [l.id]: e.target.value.replace(/\D/g, "") }))}
+                            size="small"
+                            placeholder="0"
+                            inputProps={{ style: { textAlign: "center", width: 48 }, inputMode: "numeric", "aria-label": `Quantidade de ${rotulo(l)}` }}
+                          />
+                        ) : (
+                          <span className={classes.ajuda}>salve antes</span>
+                        )}
+                      </TableCell>
+                    )}
                     <TableCell padding="checkbox" style={{ whiteSpace: "nowrap" }}>
-                      {aba !== "troca" && l.id && (
-                        <Tooltip title="Adicionar ao estoque">
-                          <IconButton size="small" color="primary" aria-label="Adicionar ao estoque" onClick={() => abrirEstoque(l)}>
-                            <AddShoppingCartOutlinedIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      )}
                       {admin && (
                         <Tooltip title="Tirar da tabela">
                           <IconButton
@@ -337,13 +332,29 @@ const DevicePriceTableModal = ({ open, onClose }) => {
                 ))}
                 {!linhas[aba].length && (
                   <TableRow>
-                    <TableCell colSpan={configAba.cor ? 5 : 4} className={classes.ajuda}>
+                    <TableCell colSpan={configAba.cor ? 6 : 4} className={classes.ajuda}>
                       Nenhum modelo ainda.{admin ? " Importe a planilha da loja ou acrescente as linhas." : ""}
                     </TableCell>
                   </TableRow>
                 )}
               </TableBody>
             </Table>
+            {aba !== "troca" && linhas[aba].some((l) => l.id) && (
+              <div className={classes.barra} style={{ justifyContent: "flex-end" }}>
+                <span className={classes.ajuda}>
+                  Digite a quantidade de cada modelo e adicione todos de uma vez. Custo, IMEI e garantia são opcionais e podem ser preenchidos depois.
+                </span>
+                <Button
+                  variant="contained"
+                  color="primary"
+                  onClick={adicionarAoEstoque}
+                  disabled={!totalQtd || adicionando}
+                  style={{ whiteSpace: "nowrap" }}
+                >
+                  {adicionando ? <CircularProgress size={20} /> : `Adicionar ao estoque${totalQtd ? ` (${totalQtd})` : ""}`}
+                </Button>
+              </div>
+            )}
             {aba === "troca" && regras && (
               <div className={classes.ajuda} style={{ marginTop: 8, whiteSpace: "pre-line" }}>
                 <b>Regras da troca:</b> {regras}
@@ -476,56 +487,6 @@ const DevicePriceTableModal = ({ open, onClose }) => {
           </Button>
         )}
       </DialogActions>
-      <Dialog open={Boolean(estoque)} onClose={() => setEstoque(null)} maxWidth="xs" fullWidth>
-        <DialogTitle>Adicionar ao estoque</DialogTitle>
-        {estoque && (
-          <DialogContent dividers>
-            <div style={{ fontWeight: 600, marginBottom: 4 }}>
-              {aba === "lacrado" ? "Novo (lacrado)" : "Seminovo"} · {rotulo(estoque.linha)}
-            </div>
-            <div className={classes.ajuda}>
-              Preço de venda: {formatMoney(valorEmReais(estoque.linha.price))} (da tabela). IMEI e
-              vendedor podem ser preenchidos depois, em cada aparelho.
-            </div>
-            <TextField label="Quantidade" type="number" value={estoque.quantidade} onChange={(e) => setEstoque((x) => ({ ...x, quantidade: e.target.value }))} variant="outlined" margin="dense" fullWidth inputProps={{ min: 1, max: 50 }} />
-            <TextField
-              label="Custo de cada aparelho"
-              value={estoque.custo}
-              onChange={(e) => setEstoque((x) => ({ ...x, custo: e.target.value }))}
-              variant="outlined"
-              margin="dense"
-              fullWidth
-              required
-              InputProps={{ startAdornment: <span style={{ marginRight: 4 }}>R$</span> }}
-              helperText="Vira o custo de cada unidade e uma despesa no Caixa."
-            />
-            <TextField select label="Pago com" value={estoque.pagamento} onChange={(e) => setEstoque((x) => ({ ...x, pagamento: e.target.value }))} variant="outlined" margin="dense" fullWidth>
-              {FORMAS_DE_PAGAMENTO.map((f) => (
-                <MenuItem key={f} value={f}>{f}</MenuItem>
-              ))}
-            </TextField>
-            {!estoque.linha.color && (
-              <TextField label="Cor (opcional)" value={estoque.cor} onChange={(e) => setEstoque((x) => ({ ...x, cor: e.target.value }))} variant="outlined" margin="dense" fullWidth />
-            )}
-            <TextField label="Garantia na venda (dias)" type="number" value={estoque.garantiaDias} onChange={(e) => setEstoque((x) => ({ ...x, garantiaDias: e.target.value }))} variant="outlined" margin="dense" fullWidth helperText="Em branco: a garantia padrão da loja." />
-            <TextField
-              label="Texto da garantia no termo (opcional)"
-              value={estoque.garantiaTexto}
-              onChange={(e) => setEstoque((x) => ({ ...x, garantiaTexto: e.target.value }))}
-              variant="outlined"
-              margin="dense"
-              fullWidth
-              placeholder={aba === "lacrado" ? "1 ano de garantia Apple, com nota fiscal" : "6 meses de garantia pela loja"}
-            />
-          </DialogContent>
-        )}
-        <DialogActions>
-          <Button onClick={() => setEstoque(null)} disabled={adicionando}>Cancelar</Button>
-          <Button variant="contained" color="primary" onClick={confirmarEstoque} disabled={adicionando || !estoque || valorEmReais(estoque.custo) <= 0}>
-            {adicionando ? <CircularProgress size={20} /> : "Adicionar"}
-          </Button>
-        </DialogActions>
-      </Dialog>
     </Dialog>
   );
 };

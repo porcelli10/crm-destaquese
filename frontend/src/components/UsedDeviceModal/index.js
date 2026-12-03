@@ -307,18 +307,17 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo, condicao = "usado" 
             <>
               <Grid item xs={12} sm={4}>
                 <TextField
-                  label={novo ? "Custo do aparelho" : "Valor pago ao vendedor"}
+                  label={novo ? "Custo do aparelho (opcional)" : "Valor pago ao vendedor (opcional)"}
                   value={form.purchasePrice}
                   onChange={muda("purchasePrice")}
                   variant="outlined"
                   margin="dense"
                   fullWidth
-                  required
                   InputProps={{ startAdornment: <span style={{ marginRight: 4 }}>R$</span> }}
                   helperText={
                     !novo && sugestao.troca
                       ? `Tabela de troca: ${sugestao.troca.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}. Vira o custo e uma despesa no Caixa.`
-                      : "Vira o custo base e uma despesa no Caixa."
+                      : "Vira o custo e uma despesa no Caixa. Em branco, nada vai ao Caixa."
                   }
                 />
               </Grid>
