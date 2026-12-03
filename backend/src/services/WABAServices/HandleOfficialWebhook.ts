@@ -6,7 +6,8 @@ import * as Sentry from "@sentry/node";
 import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
 import parseIncomingMessage, {
-  MediaInfo
+  MediaInfo,
+  TEXTO_NAO_SUPORTADA_PARA_AGENTE
 } from "../../helpers/conteudoDaMensagemOficial";
 import Whatsapp from "../../models/Whatsapp";
 import Message from "../../models/Message";
@@ -635,28 +636,36 @@ const HandleOfficialWebhook = async (
            * Encaminha para a integração n8n/webhook da conexão (best-effort).
            *
            * Aviso que o CRM escreveu ("⚠️ O cliente enviou uma mensagem que o
-           * WhatsApp oficial não entrega…") NÃO vai: é instrução para o
-           * atendente, e o agente de IA a lia como fala do lead e respondia
-           * "pode reenviar?" a quem tinha acabado de mandar texto comum
-           * (2026-11-07, empresa 1, lead de anúncio). O painel segue
-           * mostrando o aviso; só o robô deixa de recebê-lo. O ECO da loja
-           * pelo celular (acima) continua indo: lá o que importa ao agente é
-           * saber que um humano falou, não o conteúdo.
+           * WhatsApp oficial não entrega…") NÃO vai como está: é instrução
+           * para o atendente, e o agente de IA a lia como fala do lead e
+           * respondia "pode reenviar?" a quem tinha acabado de mandar texto
+           * comum (2026-11-07, empresa 1, lead de anúncio). Vai no lugar o
+           * marcador do WhatsApp Business (TEXTO_NAO_SUPORTADA_PARA_AGENTE),
+           * que o agente cumprimenta no 1º contato e ignora no meio da
+           * conversa: sem nada, o lead cuja 1ª mensagem a Meta não entrega
+           * ficava sem resposta (2026-12-03, Protec). O painel segue
+           * mostrando o aviso. O ECO da loja pelo celular (acima) continua
+           * indo: lá o que importa ao agente é saber que um humano falou.
            */
           if (avisoDoCrm) {
             logger.info(
-              `[oficial] aviso do CRM (${msg.type}) não repassado ao agente — mensagem ${msg.id}`
+              `[oficial] aviso do CRM (${msg.type}) repassado ao agente como "não suportada" — mensagem ${msg.id}`
             );
-          } else {
-            await DispatchOfficialIntegration({
-              whatsapp,
-              ticket,
-              contact,
-              message: { id: msg.id, body, fromMe: false, mediaType, mediaUrl },
-              raw: msg,
-              quoted
-            });
           }
+          await DispatchOfficialIntegration({
+            whatsapp,
+            ticket,
+            contact,
+            message: {
+              id: msg.id,
+              body: avisoDoCrm ? TEXTO_NAO_SUPORTADA_PARA_AGENTE : body,
+              fromMe: false,
+              mediaType: avisoDoCrm ? "conversation" : mediaType,
+              mediaUrl: avisoDoCrm ? undefined : mediaUrl
+            },
+            raw: msg,
+            quoted
+          });
         }).catch(err =>
           logger.error(
             `[oficial] pós-processamento da mensagem ${msg.id}: ${err}`

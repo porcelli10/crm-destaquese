@@ -31,6 +31,7 @@ import { webhooksParaAConexao } from "../AutomationWebhookServices/ListAutomatio
  * - Uma vez por espera (marcador `_suporte_esperando` = início da espera); nova fala do cliente depois
  *   de uma resposta humana rearma.
  * - "ok", "obrigado", emoji não disparam (mesmo filtro do gatilho `client_waiting`).
+ *   O push cita a última fala que pede resposta (não o "Obrigado" que veio depois dela).
  * - Só no expediente da empresa (sem expediente cadastrado: seg–sex 8–18h, sáb 8–12h).
  * - Sem passivo: na 1ª passada de cada empresa grava `avisoSuporteDesde`; espera anterior não dispara.
  *   Janela máxima de 24 h.
@@ -151,7 +152,11 @@ const AvisarSuporteEsperandoService = async (agora: number = Date.now()): Promis
           automacao: "Aviso do sistema"
         });
 
-        const ultima = (await falasDepois(c.ticketId, c.ultimaHumana ? new Date(c.ultimaHumana) : null))[0];
+        // A fala que o push cita é a última que PEDE resposta, não a última de todas: o cliente que
+        // pergunta e depois manda "Obrigado" aparecia como "Última mensagem: Obrigado" e a loja lia o
+        // aviso como alarme falso (Maxtec 03/12: "Tinha que ser hoje ainda" 13:45, "Obrigado" 13:49).
+        const falas = await falasDepois(c.ticketId, c.ultimaHumana ? new Date(c.ultimaHumana) : null);
+        const ultima = falas.find(f => falasPedemResposta([f])) ?? falas[0];
         if (c.number && (await webhooksParaAConexao(companyId, c.whatsappId)).length) {
           await DispatchAutomationWebhook(
             companyId,

@@ -36,6 +36,23 @@ import { logger } from "../utils/logger";
  * conversa ao vivo.
  */
 
+/**
+ * O que vai ao agente de IA no lugar do aviso do CRM (`avisoDoCrm`).
+ *
+ * Até 2026-12-03 o aviso simplesmente não ia, e o lead cuja PRIMEIRA mensagem a
+ * Meta não entrega ficava sem resposta: Protec/Maxtec 03/12, "Olá! Vi o site da
+ * Protec…" mandado de uma conta comercial chegou só como aviso, o robô calou e a
+ * equipe respondeu 18 min depois. Medido no mesmo dia: 752 avisos em 7 dias, 126
+ * deles como 1ª mensagem do atendimento.
+ *
+ * É o texto que o próprio WhatsApp Business manda nesses casos, e o agente já o
+ * reconhece (`marcadorDeControle` → "nao_suportada"): no 1º contato cumprimenta,
+ * no meio da conversa ignora. Não é o aviso "peça para reenviar", que fazia o
+ * modelo pedir reenvio a quem tinha mandado texto comum (o motivo de 07/11).
+ */
+export const TEXTO_NAO_SUPORTADA_PARA_AGENTE =
+  "Mensagem não suportada pelo WhatsApp Business: Message type is currently not supported.";
+
 export interface MediaInfo {
   mediaType: string;
   mediaId: string;

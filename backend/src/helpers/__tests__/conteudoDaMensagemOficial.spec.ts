@@ -3,7 +3,7 @@ jest.mock("../../utils/logger", () => ({
   logger: { warn: jest.fn(), info: jest.fn(), error: jest.fn() }
 }));
 
-import parseIncomingMessage from "../conteudoDaMensagemOficial";
+import parseIncomingMessage, { TEXTO_NAO_SUPORTADA_PARA_AGENTE } from "../conteudoDaMensagemOficial";
 import { logger } from "../../utils/logger";
 
 const mock = (fn: any) => fn as jest.Mock;
@@ -323,5 +323,21 @@ describe("o tipo desconhecido NUNCA passa calado", () => {
 
       expect(r.dados).toBeUndefined();
     });
+  });
+});
+
+/*
+ * O agente de IA reconhece este texto pelo marcadorDeControle (repo do agente,
+ * lib/whatsapp.ts): no 1º contato cumprimenta, no meio da conversa ignora.
+ * Mudar o texto aqui sem mudar lá volta a deixar o lead sem resposta.
+ */
+describe("TEXTO_NAO_SUPORTADA_PARA_AGENTE", () => {
+  it("casa o padrão que o agente reconhece como 'não suportada'", () => {
+    const t = TEXTO_NAO_SUPORTADA_PARA_AGENTE.trim().toLowerCase();
+    expect(/^mensagem n[ãa]o suportada pelo whatsapp business|message type is currently not supported/.test(t)).toBe(true);
+  });
+
+  it("não é o aviso 'peça para reenviar' que o modelo lia como fala do lead", () => {
+    expect(TEXTO_NAO_SUPORTADA_PARA_AGENTE).not.toMatch(/reenviar|⚠️/);
   });
 });
