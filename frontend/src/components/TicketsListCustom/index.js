@@ -438,8 +438,17 @@ const TicketsListCustom = (props) => {
       return true;
     };
 
+    // Participante (2026-12-04): o atendimento é de outro dono, mas a pessoa
+    // foi chamada para ele — a lista já o trouxe marcado `participando`, e o
+    // tempo real não pode descartá-lo.
+    const participaDoTicket = (ticket) =>
+      !!listaRef.current.find((t) => t.id === ticket.id && t.participando);
+
     const shouldUpdateTicket = (ticket) =>
-      (!ticket.userId || ticket.userId === user?.id || showAll) &&
+      (!ticket.userId ||
+        ticket.userId === user?.id ||
+        showAll ||
+        participaDoTicket(ticket)) &&
       pertenceAoFiltroDeFila(ticket) &&
       pertenceAoFiltroDeConexao(ticket) &&
       matchesGroupFilter(ticket) &&

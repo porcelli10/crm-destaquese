@@ -60,6 +60,8 @@ import { gruposDeMidia } from "../../helpers/gruposDeMidia";
 import { SocketContext } from "../../context/Socket/SocketContext";
 import { i18n } from "../../translate/i18n";
 import TicketEventMarker from "../TicketEventMarker";
+import InternalNoteBubble from "../InternalNoteBubble";
+import { notaInternaLigada } from "../../hooks/useEscolhaDeAtendente";
 import AudioTranscription from "../AudioTranscription";
 
 // Mídia do canal oficial ainda sem arquivo (ver `checkMessageMedia`).
@@ -576,6 +578,9 @@ const MessagesList = ({
   const lastMessageRef = useRef();
   const listaRef = useRef(null);
   const [eventos, setEventos] = useState([]);
+  // Notas internas do atendimento (2026-12-04), costuradas na conversa como
+  // os marcadores. Só com "Nota interna na conversa" ligado.
+  const [notas, setNotas] = useState([]);
   const [transcricaoDisponivel, setTranscricaoDisponivel] = useState(false);
   // Altura do conteúdo antes de receber as mensagens antigas, para devolver a
   // rolagem ao ponto em que a pessoa estava lendo.
@@ -730,6 +735,26 @@ const MessagesList = ({
   }, [ticketId]);
 
   useEffect(() => {
+    setNotas([]);
+    if (!ticketId) return undefined;
+    let vivo = true;
+    (async () => {
+      try {
+        if (!(await notaInternaLigada())) return;
+        const { data } = await api.get("/ticket-notes/list", {
+          params: { ticketId },
+        });
+        if (vivo) setNotas(Array.isArray(data) ? data : []);
+      } catch (err) {
+        // A nota é contexto; falhar aqui não impede ler a conversa.
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [ticketId]);
+
+  useEffect(() => {
     const companyId = localStorage.getItem("companyId");
     const socket = socketManager.getSocket(companyId);
 
@@ -772,6 +797,21 @@ const MessagesList = ({
         scrollToBottom();
       } catch (err) {
         // Sem aviso: a próxima mensagem que chegar pelo socket segue valendo.
+      }
+    });
+
+    socket.on(`company-${companyId}-ticketNote`, async (data) => {
+      if (Number(data?.ticketId) !== Number(currentTicketId.current)) return;
+      if (data.action === "delete") {
+        setNotas((atuais) => atuais.filter((n) => n.id !== data.id));
+        return;
+      }
+      if (data.action === "create" && data.note) {
+        if (!(await notaInternaLigada())) return;
+        setNotas((atuais) =>
+          atuais.some((n) => n.id === data.note.id) ? atuais : [...atuais, data.note]
+        );
+        scrollToBottom();
       }
     });
 
@@ -1347,15 +1387,19 @@ const MessagesList = ({
    * finalização depois da última mensagem, por exemplo) vai no fim.
    */
   const intercalarEventos = (elementos) => {
-    if (!eventos.length) return elementos;
+    if (!eventos.length && !notas.length) return elementos;
 
-    const ordenados = [...eventos].sort(
-      (a, b) => new Date(a.createdAt) - new Date(b.createdAt)
-    );
+    const ordenados = [
+      ...eventos,
+      ...notas.map((n) => ({ ...n, __nota: true })),
+    ].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
 
-    const marcador = (evento) => (
-      <TicketEventMarker key={`evento-${evento.id}`} event={evento} />
-    );
+    const marcador = (evento) =>
+      evento.__nota ? (
+        <InternalNoteBubble key={`nota-${evento.id}`} nota={evento} />
+      ) : (
+        <TicketEventMarker key={`evento-${evento.id}`} event={evento} />
+      );
 
     const saida = [];
     let i = 0;

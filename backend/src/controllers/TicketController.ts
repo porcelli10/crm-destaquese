@@ -38,6 +38,7 @@ import AcaoEmLoteNoKanbanService, {
 import { salaDeFila } from "../libs/salasDeSocket";
 import ValidarDestinoDoTicketService from "../services/TicketServices/ValidarDestinoDoTicketService";
 import TravaDeDonoDoTicketService from "../services/TicketServices/TravaDeDonoDoTicketService";
+import { ehParticipante } from "../services/TicketServices/EhParticipanteDoTicket";
 import TravaDaRaiaAoFinalizarService from "../services/TicketServices/TravaDaRaiaAoFinalizarService";
 import { resolverPeriodo } from "../helpers/periodoDoRelatorio";
 
@@ -873,6 +874,13 @@ export const show = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
 
   const contact = await ShowTicketService(ticketId, companyId);
+  // Participante (2026-12-04): a conversa do Kanban também não trava o campo.
+  if ((contact as any)?.id && req.user?.id) {
+    (contact as any).setDataValue?.(
+      "participando",
+      await ehParticipante((contact as any).id, req.user.id)
+    );
+  }
   return res.status(200).json(contact);
 };
 
@@ -886,6 +894,15 @@ export const showFromUUID = async (
   // A empresa vem do TOKEN, nunca da URL: sem ela a busca por uuid alcançava
   // o atendimento de qualquer cliente do CRM.
   const ticket: Ticket = await ShowTicketUUIDService(uuid, companyId);
+
+  // Participante (2026-12-04): a tela não o barra pela fila, e o campo de
+  // resposta não trava pela "trava do dono".
+  if (ticket?.id && req.user?.id) {
+    (ticket as any).setDataValue?.(
+      "participando",
+      await ehParticipante(ticket.id, req.user.id)
+    );
+  }
 
   return res.status(200).json(ticket);
 };

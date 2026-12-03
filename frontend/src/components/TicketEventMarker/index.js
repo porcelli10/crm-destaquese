@@ -16,6 +16,8 @@ import CallEndOutlined from "@material-ui/icons/CallEndOutlined";
 import ReceiptOutlined from "@material-ui/icons/ReceiptOutlined";
 import HowToRegOutlined from "@material-ui/icons/HowToRegOutlined";
 import EventBusyOutlined from "@material-ui/icons/EventBusyOutlined";
+import PersonAddOutlined from "@material-ui/icons/PersonAddOutlined";
+import PersonAddDisabledOutlined from "@material-ui/icons/PersonAddDisabledOutlined";
 import DetalheDaLigacao from "./DetalheDaLigacao";
 import { AUTORIA, autoriaDoEvento } from "../../helpers/autoriaDoEvento";
 
@@ -91,6 +93,8 @@ const ICONES = {
   quote_decision: ReceiptOutlined,
   attendance_confirmed: HowToRegOutlined,
   attendance_missed: EventBusyOutlined,
+  participant_added: PersonAddOutlined,
+  participant_removed: PersonAddDisabledOutlined,
 };
 
 /**
@@ -283,6 +287,25 @@ export const frase = (evento) => {
           }`
         )
       ];
+
+    case "participant_added": {
+      const nome = autor(evento, "userName");
+      const quem = p.participantName || "um participante";
+      return nome
+        ? [n(nome), t(" adicionou "), n(quem), t(" ao atendimento")]
+        : [n(quem), t(" foi adicionado ao atendimento")];
+    }
+
+    case "participant_removed": {
+      const nome = autor(evento, "userName");
+      const quem = p.participantName || "um participante";
+      if (nome && Number(evento.userId) === Number(p.participantId)) {
+        return [n(nome), t(" saiu do atendimento")];
+      }
+      return nome
+        ? [n(nome), t(" tirou "), n(quem), t(" do atendimento")]
+        : [n(quem), t(" saiu do atendimento")];
+    }
 
     default:
       return null;

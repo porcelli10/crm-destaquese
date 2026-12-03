@@ -6,6 +6,7 @@ import { logger } from "../utils/logger";
 import User from "../models/User";
 import Queue from "../models/Queue";
 import Ticket from "../models/Ticket";
+import TicketParticipant from "../models/TicketParticipant";
 import { verify } from "jsonwebtoken";
 import { empresaEstaPausada } from "../helpers/empresaPausada";
 import authConfig from "../config/auth";
@@ -82,7 +83,17 @@ export const initIO = (httpServer: Server): SocketIO => {
         return;
       }
       Ticket.findByPk(ticketId).then(
-        (ticket) => {
+        async (ticket) => {
+          // Participante do atendimento (2026-12-04) também entra: ele pode
+          // escrever ao cliente, e sem a sala a conversa dele congela.
+          const participa =
+            !!ticket &&
+            !!ticket.userId &&
+            ticket.userId !== user.id &&
+            !podeVerTodasAsConversas(user) &&
+            (await TicketParticipant.count({
+              where: { ticketId: ticket.id, userId: user.id }
+            }).catch(() => 0)) > 0;
           /*
            * Ticket SEM DONO também entra, e isso faltava.
            *
@@ -97,7 +108,7 @@ export const initIO = (httpServer: Server): SocketIO => {
            * não tempo real.
            */
           if (ticket && ticket.companyId === user.companyId
-            && (!ticket.userId || ticket.userId === user.id || podeVerTodasAsConversas(user))) {
+            && (!ticket.userId || ticket.userId === user.id || podeVerTodasAsConversas(user) || participa)) {
             let c: number;
             if ((c = counters.incrementCounter(`ticket-${ticketId}`)) === 1) {
               socket.join(ticketId);

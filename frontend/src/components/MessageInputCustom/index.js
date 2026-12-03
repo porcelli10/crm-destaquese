@@ -33,7 +33,12 @@ import { isString, isEmpty, isObject, has } from "lodash";
 
 import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
-import { escolhaDeAtendenteLigada, travaDoDonoLigada } from "../../hooks/useEscolhaDeAtendente";
+import {
+  escolhaDeAtendenteLigada,
+  travaDoDonoLigada,
+  notaInternaLigada,
+} from "../../hooks/useEscolhaDeAtendente";
+import LockOutlinedIcon from "@material-ui/icons/LockOutlined";
 import axios from "axios";
 
 import RecordingTimer from "./RecordingTimer";
@@ -121,6 +126,19 @@ const useStyles = makeStyles((theme) => ({
       display: "inline-flex",
       padding: 8,
     },
+  },
+  /*
+   * Nota interna (2026-12-04): o campo fica amarelo, para ninguém confundir
+   * com mensagem ao cliente. A mesma cor do balão da nota na conversa.
+   */
+  campoDeNota: {
+    backgroundColor: "#FFF4CC",
+    borderColor: "#E0B100 !important",
+    "& textarea, & input": { color: "#1A1A1A" },
+  },
+  botaoNotaLigado: {
+    color: "#B07F00",
+    backgroundColor: "rgba(224,177,0,0.15)",
   },
   messageInputWrapper: {
     padding: 6,
@@ -550,6 +568,7 @@ const CustomInput = (props) => {
     handleQuickAnswersClick,
     respostasAbertas,
     setRespostasAbertas,
+    modoNota,
   } = props;
   const classes = useStyles();
   const [quickMessages, setQuickMessages] = useState([]);
@@ -665,6 +684,9 @@ const CustomInput = (props) => {
   };
 
   const renderPlaceholder = () => {
+    if (modoNota) {
+      return "Nota interna: só a equipe vê. Não vai para o cliente.";
+    }
     if (ticketStatus === "open") {
       return i18n.t("messagesInput.placeholderOpen");
     }
@@ -683,7 +705,11 @@ const CustomInput = (props) => {
   };
 
   return (
-    <div className={classes.messageInputWrapper}>
+    <div
+      className={clsx(classes.messageInputWrapper, {
+        [classes.campoDeNota]: modoNota,
+      })}
+    >
       <QuickMessagePicker
         open={!!respostasAbertas}
         onClose={() => setRespostasAbertas(false)}
@@ -757,7 +783,15 @@ const CustomInput = (props) => {
 };
 
 const MessageInputCustom = (props) => {
-  const { ticketStatus, ticketId, contactId, contactName, ticketUser, whatsappId } = props;
+  const {
+    ticketStatus,
+    ticketId,
+    contactId,
+    contactName,
+    ticketUser,
+    whatsappId,
+    participando,
+  } = props;
   const classes = useStyles();
 
   const [medias, setMedias] = useState([]);
@@ -799,10 +833,21 @@ const MessageInputCustom = (props) => {
   const [escolhaLigada, setEscolhaLigada] = useState(false);
   // Configurações › Opções › "Travar o atendimento de outro atendente".
   const [travaDoDono, setTravaDoDono] = useState(false);
+  /*
+   * Nota interna (2026-12-04): ligado, o texto vai para `/ticket-notes` e
+   * NUNCA para `/messages` — não há caminho por onde chegue ao cliente.
+   * Continua ligado depois de salvar: o erro caro seria a próxima frase
+   * "interna" sair para o cliente, não o contrário.
+   */
+  const [notaLigada, setNotaLigada] = useState(false);
+  const [modoNota, setModoNota] = useState(false);
   useEffect(() => {
     let vivo = true;
     escolhaDeAtendenteLigada().then((v) => vivo && setEscolhaLigada(v));
     travaDoDonoLigada().then((v) => vivo && setTravaDoDono(v));
+    notaInternaLigada().then((v) => vivo && setNotaLigada(v));
+    // Trocar de conversa volta ao modo mensagem: a nota é de UM atendimento.
+    setModoNota(false);
     return () => {
       vivo = false;
     };
@@ -824,7 +869,9 @@ const MessageInputCustom = (props) => {
     !!donoId &&
     donoId !== Number(user?.id) &&
     travaDoDono &&
-    !escolhaLigada;
+    !escolhaLigada &&
+    // O participante (2026-12-04) escreve na conversa do dono.
+    !participando;
   const statusDoCampo = bloqueadoPorDono ? "bloqueado" : ticketStatus;
 
   useEffect(() => {
@@ -1046,6 +1093,20 @@ const MessageInputCustom = (props) => {
     const respondendo = replyingMessage;
     const conversaDoEnvio = ticketId;
 
+    if (modoNota) {
+      setInputMessage("");
+      setErroDeEnvio(null);
+      try {
+        await api.post("/ticket-notes", { note: texto, ticketId });
+      } catch (err) {
+        toastError(err);
+        if (ticketNaTela.current === conversaDoEnvio) {
+          setInputMessage((atual) => (atual.trim() === "" ? texto : atual));
+        }
+      }
+      return;
+    }
+
     const message = {
       read: 1,
       fromMe: true,
@@ -1164,6 +1225,11 @@ const MessageInputCustom = (props) => {
   const disableOption = () => {
     return loading || recording || statusDoCampo !== "open";
   };
+  // Na nota, só se escreve texto: anexo, localização, template e agendamento
+  // são mensagens ao cliente. O campo vale mesmo em atendimento encerrado ou
+  // de outro dono — nota não é resposta.
+  const disableFerramenta = () => modoNota || disableOption();
+  const disableCampo = () => (modoNota ? loading : disableOption());
 
   const renderErroDeEnvio = () => {
     if (!erroDeEnvio) {
@@ -1341,7 +1407,7 @@ const MessageInputCustom = (props) => {
           />
 
           <FileInput
-            disableOption={disableOption}
+            disableOption={disableFerramenta}
             handleChangeMedias={handleChangeMedias}
           />
 
@@ -1355,7 +1421,7 @@ const MessageInputCustom = (props) => {
             <span>
               <IconButton
                 aria-label="Enviar localização"
-                disabled={disableOption()}
+                disabled={disableFerramenta()}
                 onClick={() => setModalDeLocalizacao(true)}
               >
                 <RoomOutlinedIcon className={classes.sendMessageIcons} />
@@ -1389,7 +1455,7 @@ const MessageInputCustom = (props) => {
           <IconButton
             aria-label="send-template"
             component="span"
-            disabled={loading || statusDoCampo !== "open"}
+            disabled={modoNota || loading || statusDoCampo !== "open"}
             onClick={() => setTemplateModalOpen(true)}
             title="Enviar template"
           >
@@ -1405,7 +1471,7 @@ const MessageInputCustom = (props) => {
           <IconButton
             aria-label="schedule-message"
             component="span"
-            disabled={loading || statusDoCampo !== "open"}
+            disabled={modoNota || loading || statusDoCampo !== "open"}
             onClick={() => {
               // Leva o que já está digitado para o modal e limpa o campo: se o
               // atendente vai agendar, não deve sobrar texto para enviar agora.
@@ -1438,17 +1504,41 @@ const MessageInputCustom = (props) => {
             signMessage={signMessage}
           />
 
+          {notaLigada && (
+            <Tooltip
+              title={
+                modoNota
+                  ? "Nota interna ligada: só a equipe vê. Clique para voltar a escrever ao cliente."
+                  : "Nota interna: só a equipe vê, não vai para o cliente"
+              }
+            >
+              <IconButton
+                aria-label="Nota interna"
+                aria-pressed={modoNota}
+                className={clsx({ [classes.botaoNotaLigado]: modoNota })}
+                onClick={() => {
+                  setModoNota((v) => !v);
+                  setReplyingMessage(null);
+                  setTimeout(() => inputRef.current && inputRef.current.focus(), 50);
+                }}
+              >
+                <LockOutlinedIcon className={classes.sendMessageIcons} />
+              </IconButton>
+            </Tooltip>
+          )}
+
           <CustomInput
+            modoNota={modoNota}
             loading={loading}
             inputRef={inputRef}
             ticketId={ticketId}
-            ticketStatus={statusDoCampo}
+            ticketStatus={modoNota ? "nota" : statusDoCampo}
             inputMessage={inputMessage}
             setInputMessage={setInputMessage}
             // handleChangeInput={handleChangeInput}
             handleSendMessage={handleSendMessage}
             handleInputPaste={handleInputPaste}
-            disableOption={disableOption}
+            disableOption={disableCampo}
             handleQuickAnswersClick={handleQuickAnswersClick}
             respostasAbertas={respostasAbertas}
             setRespostasAbertas={setRespostasAbertas}
@@ -1458,7 +1548,7 @@ const MessageInputCustom = (props) => {
             inputMessage={inputMessage}
             loading={loading}
             recording={recording}
-            ticketStatus={statusDoCampo}
+            ticketStatus={modoNota ? "nota" : statusDoCampo}
             handleSendMessage={handleSendMessage}
             handleCancelAudio={handleCancelAudio}
             handleUploadAudio={handleUploadAudio}

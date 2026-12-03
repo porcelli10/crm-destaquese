@@ -60,11 +60,14 @@ describe("atendimento sem dono aparece para todos", () => {
   it("o recorte base aceita `userId` nulo", async () => {
     await listar();
 
-    expect(where()[Op.or]).toEqual([
+    const ou = where()[Op.or];
+    expect(ou.slice(0, 3)).toEqual([
       { userId: EU },
       { userId: null },
       { status: "pending" }
     ]);
+    // O 4º é "onde sou participante" (2026-12-04).
+    expect(ou[3].id[Op.in].val).toContain(`"userId" = ${EU}`);
   });
 
   /*

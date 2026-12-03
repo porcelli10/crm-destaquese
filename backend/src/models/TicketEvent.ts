@@ -33,7 +33,11 @@ export type TipoDeEventoDoTicket =
   /** Botão "Registrar presença" no card em agendamento (02/12/2026). */
   | "attendance_confirmed"
   /** Horário + tolerância passou sem presença: o card foi para a coluna de falta. */
-  | "attendance_missed";
+  | "attendance_missed"
+  /** Alguém pôs um participante (o técnico, por exemplo) no atendimento (04/12/2026). */
+  | "participant_added"
+  /** O participante saiu ou foi tirado do atendimento. */
+  | "participant_removed";
 
 /**
  * O que aconteceu com o atendimento, além das mensagens.

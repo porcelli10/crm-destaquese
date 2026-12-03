@@ -20,6 +20,8 @@ import DeliveryModal from "../DeliveryModal";
 import ExportarConversaModal from "../ExportarConversaModal";
 import ChargeModal from "../ChargeModal";
 import TaskModal from "../TaskModal";
+import TicketParticipantsModal from "../TicketParticipantsModal";
+import useParticipantes from "../../hooks/useParticipantes";
 
 const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 	const [confirmationOpen, setConfirmationOpen] = useState(false);
@@ -37,6 +39,9 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 	const [entregaOpen, setEntregaOpen] = useState(false);
 	const [cobrarOpen, setCobrarOpen] = useState(false);
 	const [tarefaOpen, setTarefaOpen] = useState(false);
+	// Participantes do atendimento (2026-12-04): o técnico chamado pelo vendedor.
+	const [participantesOpen, setParticipantesOpen] = useState(false);
+	const participantes = useParticipantes(ticket?.id);
 	const [avisandoLigacao, setAvisandoLigacao] = useState(false);
 
 	/*
@@ -229,6 +234,24 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				  * Exportar o PDF vale em qualquer situação, e é justamente no
 				  * atendimento encerrado que ele é mais procurado.
 				  */}
+				{/*
+				  * Participantes: o item aparece com a opção ligada na empresa, ou
+				  * quando já há participantes (desligar não tira ninguém — só não
+				  * deixa adicionar).
+				  */}
+				{(participantes.ativo || participantes.participantes.length > 0) && (
+					<MenuItem
+						onClick={() => {
+							setParticipantesOpen(true);
+							handleClose();
+						}}
+					>
+						Participantes
+						{participantes.participantes.length > 0
+							? ` (${participantes.participantes.length})`
+							: ""}
+					</MenuItem>
+				)}
 				<MenuItem onClick={handleOpenExportarPdf}>
 					{i18n.t("ticketOptionsMenu.exportPdf")}
 				</MenuItem>
@@ -368,6 +391,14 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				open={cobrarOpen}
 				onClose={() => setCobrarOpen(false)}
 				contact={ticket.contact}
+			/>
+			<TicketParticipantsModal
+				open={participantesOpen}
+				onClose={() => setParticipantesOpen(false)}
+				ticket={ticket}
+				ativo={participantes.ativo}
+				participantes={participantes.participantes}
+				onMudou={participantes.recarregar}
 			/>
 			<TaskModal
 				open={tarefaOpen}

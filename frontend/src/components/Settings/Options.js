@@ -222,6 +222,11 @@ export default function Options(props) {
   // Só o dono puxa e responde o atendimento. Ausente = desligado (2026-12-03).
   const [travaDoDono, setTravaDoDono] = useState("disabled");
   const [loadingTravaDoDono, setLoadingTravaDoDono] = useState(false);
+  // Participantes e nota interna (2026-12-04). Os dois nascem desligados.
+  const [participantes, setParticipantes] = useState("disabled");
+  const [loadingParticipantes, setLoadingParticipantes] = useState(false);
+  const [notaInterna, setNotaInterna] = useState("disabled");
+  const [loadingNotaInterna, setLoadingNotaInterna] = useState(false);
   // Finalizar com o card na raia "Em aberto" do Kanban. Nasce desligado.
   const [travaRaia, setTravaRaia] = useState("disabled");
   const [loadingTravaRaia, setLoadingTravaRaia] = useState(false);
@@ -290,6 +295,13 @@ export default function Options(props) {
       if (assignmentAlert) {
         setAssignmentAlert(assignmentAlert.value);
       }
+
+      const participantesSetting = settings.find(
+        (s) => s.key === "participantesNoAtendimento"
+      );
+      if (participantesSetting) setParticipantes(participantesSetting.value);
+      const notaSetting = settings.find((s) => s.key === "notaInternaNaConversa");
+      if (notaSetting) setNotaInterna(notaSetting.value);
 
       const escolher = settings.find(
         (s) => s.key === "escolherAtendenteAoAceitar"
@@ -581,6 +593,25 @@ export default function Options(props) {
     esquecerEscolhaDeAtendente();
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingEscolherAtendente(false);
+  }
+
+  async function handleChangeParticipantes(value) {
+    setParticipantes(value);
+    setLoadingParticipantes(true);
+    await update({ key: "participantesNoAtendimento", value });
+    esquecerEscolhaDeAtendente();
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingParticipantes(false);
+  }
+
+  async function handleChangeNotaInterna(value) {
+    setNotaInterna(value);
+    setLoadingNotaInterna(true);
+    await update({ key: "notaInternaNaConversa", value });
+    // O campo da conversa guarda as opções por 60 s.
+    esquecerEscolhaDeAtendente();
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingNotaInterna(false);
   }
 
   async function handleChangeTravaDoDono(value) {
@@ -961,6 +992,20 @@ export default function Options(props) {
           salvando={loadingTravaDoDono}
           controle={interruptor(travaDoDono, handleChangeTravaDoDono, "Travar o atendimento de outro atendente")}
           termos="puxar dono responder bloquear"
+        />
+        <Opcao
+          titulo="Participantes no atendimento"
+          descricao="Desligado por padrão. Quem atende (ou um admin) adiciona outra pessoa ao atendimento pelo menu ⋮ da conversa › Participantes — por exemplo, o técnico para dar um parecer. O participante vê a conversa na aba Equipe com o selo Participando, recebe as mensagens em tempo real, pode escrever ao cliente e deixar nota interna. Quem atende continua o mesmo, e o agente de IA não é pausado. Fica registrado na linha do tempo."
+          salvando={loadingParticipantes}
+          controle={interruptor(participantes, handleChangeParticipantes, "Participantes no atendimento")}
+          termos="tecnico parecer adicionar colega equipe"
+        />
+        <Opcao
+          titulo="Nota interna na conversa"
+          descricao="Desligado por padrão. Aparece um cadeado ao lado do campo de mensagem: ligado, o texto vira uma nota amarela no meio da conversa, que só a equipe vê — nunca vai para o cliente nem para o agente de IA. Quem atende e os participantes recebem um aviso no painel. É a mesma nota das Observações do atendimento e do card do Kanban."
+          salvando={loadingNotaInterna}
+          controle={interruptor(notaInterna, handleChangeNotaInterna, "Nota interna na conversa")}
+          termos="mensagem oculta observacao supervisor recado privada"
         />
         <Opcao
           titulo="Responder assume o atendimento"

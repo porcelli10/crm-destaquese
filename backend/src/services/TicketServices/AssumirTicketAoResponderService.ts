@@ -2,6 +2,7 @@ import Ticket from "../../models/Ticket";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
 import UpdateTicketService from "./UpdateTicketService";
 import { travaDoDonoLigada } from "./TravaDeDonoDoTicketService";
+import { ehParticipante } from "./EhParticipanteDoTicket";
 import { logger } from "../../utils/logger";
 
 /**
@@ -72,6 +73,8 @@ const AssumirTicketAoResponderService = async (
   const deOutro = ticket.userId && Number(ticket.userId) !== Number(userId);
   try {
     if (deOutro && (await travaDoDonoLigada(companyId))) return;
+    // O participante (2026-12-04) responde sem tomar o atendimento do dono.
+    if (deOutro && (await ehParticipante(ticket.id, userId))) return;
     const setting = await ListSettingsServiceOne({
       companyId,
       key: CHAVE_ASSUMIR_AO_RESPONDER

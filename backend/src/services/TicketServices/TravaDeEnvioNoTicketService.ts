@@ -4,6 +4,7 @@ import User from "../../models/User";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
 import { CHAVE_ESCOLHER_ATENDENTE } from "./AutorDaRespostaNoPainelService";
 import { travaDoDonoLigada } from "./TravaDeDonoDoTicketService";
+import { ehParticipante } from "./EhParticipanteDoTicket";
 
 /**
  * No atendimento que tem dono, só o DONO escreve pelo painel — nem admin
@@ -32,6 +33,10 @@ const TravaDeEnvioNoTicketService = async (
     key: CHAVE_ESCOLHER_ATENDENTE
   });
   if (escolha?.value === "enabled") return;
+
+  // Participante do atendimento (2026-12-04) escreve ao cliente: foi o dono
+  // ou um admin que o pôs ali para isso.
+  if (await ehParticipante(ticket.id, usuarioLogadoId)) return;
 
   const usuario = await User.findByPk(dono, { attributes: ["name"] });
   const com = usuario?.name ? ` com ${usuario.name}` : " com outro atendente";

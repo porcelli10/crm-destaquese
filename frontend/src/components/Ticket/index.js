@@ -126,7 +126,7 @@ const Ticket = ({ onVoltar }) => {
           // visível para qualquer atendente — senão clicar nele na lista
           // devolveria "não autorizado".
           const queueAllowed = !queueId || queues.find((q) => q.id === queueId);
-          if (!queueAllowed && profile !== "admin" && !user.verTodasConversas) {
+          if (!queueAllowed && profile !== "admin" && !user.verTodasConversas && !data.participando) {
             toast.error(i18n.t("tickets.toasts.unauthorized"));
             history.push("/tickets");
             return;
@@ -293,6 +293,7 @@ const Ticket = ({ onVoltar }) => {
           ticketStatus={ticket.status}
           contactId={contact.id}
           ticketUser={ticket.user}
+          participando={!!ticket.participando}
           whatsappId={ticket.whatsappId}
           contactName={contact.name}
         />

@@ -42,6 +42,7 @@ import TicketMessagesDialog from "../TicketMessagesDialog";
 import TicketCloseModal from "../TicketCloseModal";
 import ContactTag from "../ContactTag";
 import Tag from "../Tag";
+import GroupAddOutlinedIcon from "@material-ui/icons/GroupAddOutlined";
 import corDaConexao from "../../helpers/corDaConexao";
 import UserAvatar from "../UserAvatar";
 import JanelaDaConversaDot from "../JanelaDaConversaDot";
@@ -712,6 +713,21 @@ const destacarPalavras = (texto, termo) => {
 
           <div className={classes.linhasDeBaixo}>
           <div className={classes.faixa}>
+            {/*
+              * "Participando" (2026-12-04): o atendimento é de outra pessoa e
+              * este usuário foi chamado para ele (o técnico). É o que separa,
+              * na Equipe, a conversa para a qual ele foi chamado das dele.
+              */}
+            {ticket.participando && (
+              <Tooltip title={`Você participa deste atendimento${ticket.user?.name ? ` · quem atende: ${ticket.user.name}` : ""}`}>
+                <span>
+                  <Tag color="#0E7490" style={{ gap: 4 }}>
+                    <GroupAddOutlinedIcon style={{ fontSize: 12 }} />
+                    Participando
+                  </Tag>
+                </span>
+              </Tooltip>
+            )}
             {/*
               * A O.S. em andamento do cliente, ANTES das outras etiquetas: é o
               * que faz um lead "com O.S." ser reconhecível varrendo a lista,

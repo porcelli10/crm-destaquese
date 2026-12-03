@@ -11,6 +11,9 @@ import UpdateTicketNoteService from "../services/TicketNoteService/UpdateTicketN
 import ShowTicketNoteService from "../services/TicketNoteService/ShowTicketNoteService";
 import FindAllTicketNotesService from "../services/TicketNoteService/FindAllTicketNotesService";
 import DeleteTicketNoteService from "../services/TicketNoteService/DeleteTicketNoteService";
+import AvisarNotaInternaService, {
+  emitirNota
+} from "../services/TicketNoteService/AvisarNotaInternaService";
 import FindNotesByContactIdAndTicketId from "../services/TicketNoteService/FindNotesByContactIdAndTicketId";
 
 type IndexQuery = {
@@ -101,6 +104,15 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     include: [{ model: User, as: "user", attributes: ["id", "name", "email"] }]
   });
 
+  // Na conversa aberta e no popup do dono e dos participantes. Sem await: o
+  // aviso não segura a resposta de quem acabou de salvar.
+  AvisarNotaInternaService(
+    criada || ticketNote,
+    companyId,
+    Number(userId),
+    (criada as any)?.user?.name ?? null
+  );
+
   return res.status(200).json(criada || ticketNote);
 };
 
@@ -157,6 +169,9 @@ export const remove = async (
   }
 
   await DeleteTicketNoteService(id, companyId);
+  if (nota.ticketId) {
+    emitirNota(companyId, Number(nota.ticketId), { action: "delete", id: Number(id) });
+  }
 
   return res.status(200).json({ message: "Observação removida" });
 };

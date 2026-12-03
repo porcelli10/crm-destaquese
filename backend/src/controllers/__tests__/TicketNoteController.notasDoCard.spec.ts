@@ -13,6 +13,11 @@ jest.mock("../../models/Ticket", () => ({
   default: { findOne: jest.fn() }
 }));
 jest.mock("../../models/User", () => ({ __esModule: true, default: {} }));
+jest.mock("../../services/TicketNoteService/AvisarNotaInternaService", () => ({
+  __esModule: true,
+  default: jest.fn(),
+  emitirNota: jest.fn()
+}));
 jest.mock("../../services/TicketNoteService/ListTicketNotesService", () => ({
   __esModule: true,
   default: jest.fn()

@@ -3,6 +3,7 @@ import User from "../../models/User";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
 import { autorUsuario, AutorDaMensagem } from "../../helpers/autorDaMensagem";
 import { logger } from "../../utils/logger";
+import { ehParticipante } from "./EhParticipanteDoTicket";
 
 /**
  * Chave por empresa. Ausente ou diferente de "enabled" = desligado, que é o
@@ -58,6 +59,9 @@ const AutorDaRespostaNoPainelService = async (
       key: CHAVE_ESCOLHER_ATENDENTE
     });
     if (setting?.value !== "enabled") return padrao;
+
+    // O participante (2026-12-04) escreve em nome próprio, não do dono.
+    if (await ehParticipante(ticket.id, usuarioLogadoId)) return padrao;
 
     const existe = await User.count({ where: { id: dono, companyId } });
     if (!existe) return padrao;

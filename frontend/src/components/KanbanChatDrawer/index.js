@@ -318,6 +318,7 @@ const KanbanChatDrawer = ({ open, ticketId, onClose, onTicketChanged }) => {
                 ticketStatus={ticket.status}
                 contactId={contato.id}
                 ticketUser={ticket.user}
+                participando={!!ticket.participando}
                 whatsappId={ticket.whatsappId}
                 contactName={contato.name}
               />

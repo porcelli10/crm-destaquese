@@ -1,4 +1,4 @@
-import { Op } from "sequelize";
+import { Op, literal } from "sequelize";
 
 /**
  * O que um atendente enxerga quando o "Mostrar todos" está desligado.
@@ -39,8 +39,27 @@ import { Op } from "sequelize";
  * só o admin tem. O que entra é o que não é de ninguém — e trabalho sem dono é
  * da equipe, não de um.
  */
+/**
+ * O atendimento em que a pessoa é PARTICIPANTE também entra (2026-12-04): o
+ * técnico adicionado pelo vendedor precisa achar a conversa na lista dele,
+ * sem virar dono. Subconsulta pelo índice `ticket_participants_user`; o id
+ * passa por `Number` antes de entrar no SQL cru.
+ */
+export const condicaoDeParticipante = (userId: number | string) => ({
+  id: {
+    [Op.in]: literal(
+      `(SELECT "ticketId" FROM "TicketParticipants" WHERE "userId" = ${Number(userId) || 0})`
+    )
+  }
+});
+
 export const recorteDoAtendente = (userId: number | string) => ({
-  [Op.or]: [{ userId }, { userId: null }, { status: "pending" }]
+  [Op.or]: [
+    { userId },
+    { userId: null },
+    { status: "pending" },
+    condicaoDeParticipante(userId)
+  ]
 });
 
 export default recorteDoAtendente;

@@ -22,6 +22,7 @@ import {
 } from "../../helpers/buscaDeAtendimentos";
 import OsEmAndamentoPorContatoService from "../ServiceOrderServices/OsEmAndamentoPorContatoService";
 import { STATUS_QUE_ENCERRAM } from "../ServiceOrderServices/serviceOrderStatus";
+import { ticketsEmQueParticipa } from "./EhParticipanteDoTicket";
 
 interface Request {
   searchParam?: string;
@@ -645,6 +646,25 @@ const ListTicketsService = async ({
           });
         })
     );
+  }
+
+  /*
+   * Em quais destes a pessoa é PARTICIPANTE (2026-12-04): o card mostra
+   * "Participando", e é por isso que o técnico distingue a conversa para a
+   * qual foi chamado das que são dele. Uma consulta pelos ids da página.
+   */
+  if (tickets.length && userId) {
+    try {
+      const participa = await ticketsEmQueParticipa(
+        Number(userId),
+        tickets.map(t => t.id)
+      );
+      tickets.forEach(t =>
+        (t as any).setDataValue("participando", participa.has(t.id))
+      );
+    } catch (err) {
+      // Só o selo: a lista continua valendo sem ele.
+    }
   }
 
   const hasMore = count > offset + tickets.length;

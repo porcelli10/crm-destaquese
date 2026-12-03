@@ -63,6 +63,18 @@ export const travaDoDonoLigada = async () => {
   return settings.find((s) => s.key === CHAVE_TRAVA_DO_DONO)?.value === "enabled";
 };
 
+/*
+ * Participantes e nota interna (2026-12-04). Mesmas chaves do backend
+ * (`helpers/colaboracaoNoAtendimento`). Só "enabled" liga.
+ */
+export const CHAVE_NOTA_INTERNA = "notaInternaNaConversa";
+export const CHAVE_PARTICIPANTES = "participantesNoAtendimento";
+export const notaInternaLigada = async () => {
+  const settings = await lerSettings();
+  if (!settings) return false;
+  return settings.find((s) => s.key === CHAVE_NOTA_INTERNA)?.value === "enabled";
+};
+
 /** Para a tela de Opções: a mudança vale no próximo clique, não daqui a 60 s. */
 export const esquecerEscolhaDeAtendente = () => {
   cache = { companyId: null, settings: null, em: 0, pedido: null };
