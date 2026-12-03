@@ -43,12 +43,36 @@ interface Request {
   simular?: boolean;
 }
 
+/**
+ * O texto de um CSV, com a codificação certa.
+ *
+ * O `XLSX.readFile` lê CSV sem BOM como latin1: um arquivo UTF-8 (Google
+ * Planilhas, LibreOffice, sistemas web) chega com "CÓDIGO" virando "CÃ\x93DIGO",
+ * e nenhuma coluna acentuada casa — a Fast Buy Cell (empresa 100) teve os 57
+ * itens recusados como "sem código" em 2026-12-03. UTF-8 válido é lido como
+ * UTF-8; o resto é o CSV do Excel em português, Windows-1252.
+ */
+export const textoDoCsv = (buf: Buffer): string => {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(buf).replace(/^﻿/, "");
+  } catch {
+    return new TextDecoder("windows-1252").decode(buf);
+  }
+};
+
 /** As linhas da primeira aba, como objetos com o cabeçalho por chave. */
 export const lerPlanilha = (caminho: string): any[] => {
   let workbook: XLSX.WorkBook;
 
   try {
-    workbook = XLSX.readFile(caminho, { cellDates: false, raw: false });
+    const ehTexto = /\.(csv|txt)$/i.test(caminho);
+    workbook = ehTexto
+      ? XLSX.read(textoDoCsv(fs.readFileSync(caminho)), {
+          type: "string",
+          cellDates: false,
+          raw: false
+        })
+      : XLSX.readFile(caminho, { cellDates: false, raw: false });
   } catch (err: any) {
     logger.error(`[estoque:planilha] falha ao abrir ${caminho}: ${err.message}`);
     throw new AppError(
