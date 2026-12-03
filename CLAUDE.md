@@ -4050,6 +4050,37 @@ sempre, só com outro `userId` —, e daí em diante:
 
 ---
 
+## Participantes no atendimento e nota interna (2026-12-04)
+
+Pedido de cliente (vindo de outro CRM). Dois interruptores por empresa em
+Opções › Atendimento, **os dois nascem desligados**:
+`participantesNoAtendimento` e `notaInternaNaConversa` (só "enabled" liga;
+regras puras em `helpers/colaboracaoNoAtendimento.ts`).
+
+**Participante** (`TicketParticipants`, migration `20261204120000`, índice
+único ticket+usuário): o vendedor continua dono (`Tickets.userId`); o
+participante (o técnico) vê a conversa na Equipe com o selo "Participando",
+entra na sala do socket, escreve ao cliente (passa pela trava do dono, e o
+"responder assume" não toma o atendimento do dono) e deixa nota. O agente de
+IA não é avisado. Menu ⋮ › Participantes (`TicketParticipantsModal`); rotas
+`GET|POST /tickets/:id/participants`, `DELETE .../participants/:userId`.
+Adiciona: dono, admin ou "Ver todas as conversas"; o participante pode sair.
+Teto de 10. Linha do tempo `participant_added`/`participant_removed`; popup
+para quem entrou. Desligar a opção não tira ninguém, só impede adicionar.
+- `recorteDoAtendente` ganhou a subconsulta de participante (lista e Kanban).
+- As consultas leves moram em `EhParticipanteDoTicket.ts` (só o model): o
+  serviço completo importa o socket, que puxa `config/auth`.
+
+**Nota interna**: cadeado ao lado do campo de mensagem; ligado, o texto vai
+para `POST /ticket-notes` (NUNCA para `/messages` — não há caminho até o
+cliente, o agente, o relatório ou a prévia do card). Aparece amarela entre as
+mensagens (`InternalNoteBubble`, costurada pelo `intercalarEventos`), avisa
+dono + participantes pelo popup (`AvisarNotaInternaService`) e chega ao vivo
+pelo socket `ticketNote`. É a mesma tabela das Observações e das notas do
+card. O modo nota continua ligado após salvar (o erro caro seria a próxima
+frase "interna" ir ao cliente). Conversa sem nenhuma mensagem não mostra as
+notas (cai na saudação).
+
 ## Marcar o atendimento como não lido (2026-08-21)
 
 Item **"Marcar como não lida"** no menu ⋮ da conversa. O atendimento volta para
