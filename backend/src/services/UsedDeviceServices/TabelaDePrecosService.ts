@@ -10,6 +10,7 @@ import {
   TipoDePreco,
   chaveDoModelo,
   lerPlanilhaDeAparelhos,
+  mensagemPronta,
   parcelamento,
   separarModelo,
   taxasValidas
@@ -30,6 +31,11 @@ import { textoDoCsv } from "../../helpers/textoDoCsv";
 export const TIPOS: TipoDePreco[] = ["seminovo", "lacrado", "troca"];
 const CHAVE_TAXAS = "aparelhosTaxasCartao";
 const CHAVE_REGRAS = "aparelhosRegrasTroca";
+// A mensagem pronta da loja por tipo (cabeçalho + bloco do aparelho + rodapé),
+// com {{modelo}}, {{parcela12}} e {{avista}}. É ela que o agente envia.
+const CHAVE_MSG_SEMINOVO = "aparelhosMensagemSeminovo";
+const CHAVE_MSG_LACRADO = "aparelhosMensagemLacrado";
+const MAX_MENSAGEM = 3000;
 const MAX_LINHAS = 500;
 
 const numero = (v: any) => {
@@ -84,7 +90,9 @@ export const lerTabela = async (companyId: number) => {
     lacrado: porTipo("lacrado"),
     troca: porTipo("troca"),
     taxas: await lerTaxas(companyId),
-    regrasTroca: (await lerSetting(companyId, CHAVE_REGRAS)) || ""
+    regrasTroca: (await lerSetting(companyId, CHAVE_REGRAS)) || "",
+    mensagemSeminovo: (await lerSetting(companyId, CHAVE_MSG_SEMINOVO)) || "",
+    mensagemLacrado: (await lerSetting(companyId, CHAVE_MSG_LACRADO)) || ""
   };
 };
 
@@ -140,8 +148,14 @@ export const salvarTabela = async (
 
 export const salvarConfiguracaoDaTabela = async (
   companyId: number,
-  dados: { taxas?: any; regrasTroca?: any }
+  dados: { taxas?: any; regrasTroca?: any; mensagemSeminovo?: any; mensagemLacrado?: any }
 ) => {
+  if (dados.mensagemSeminovo !== undefined) {
+    await gravarSetting(companyId, CHAVE_MSG_SEMINOVO, String(dados.mensagemSeminovo ?? "").slice(0, MAX_MENSAGEM));
+  }
+  if (dados.mensagemLacrado !== undefined) {
+    await gravarSetting(companyId, CHAVE_MSG_LACRADO, String(dados.mensagemLacrado ?? "").slice(0, MAX_MENSAGEM));
+  }
   if (dados.taxas !== undefined) {
     await gravarSetting(companyId, CHAVE_TAXAS, JSON.stringify(taxasValidas(dados.taxas)));
   }
@@ -206,6 +220,12 @@ export const importarPlanilha = async (
       await gravarSetting(companyId, CHAVE_TAXAS, JSON.stringify(lida.taxas));
     }
     if (lida.regrasTroca) await gravarSetting(companyId, CHAVE_REGRAS, lida.regrasTroca);
+    if (lida.mensagens.seminovo) {
+      await gravarSetting(companyId, CHAVE_MSG_SEMINOVO, lida.mensagens.seminovo.slice(0, MAX_MENSAGEM));
+    }
+    if (lida.mensagens.lacrado) {
+      await gravarSetting(companyId, CHAVE_MSG_LACRADO, lida.mensagens.lacrado.slice(0, MAX_MENSAGEM));
+    }
   }
 
   return {
@@ -213,6 +233,7 @@ export const importarPlanilha = async (
     contagem,
     taxas: lida.taxas,
     regrasTroca: lida.regrasTroca,
+    mensagens: lida.mensagens,
     linhas: lida.linhas
   };
 };
@@ -268,7 +289,7 @@ export const aparelhosParaAgente = async (
   companyId: number,
   filtro: { busca?: any; trocaModelo?: any; trocaCapacidade?: any }
 ) => {
-  const [disponiveis, tabela, taxas, regras] = await Promise.all([
+  const [disponiveis, tabela, taxas, regras, msgSeminovo, msgLacrado] = await Promise.all([
     UsedDevice.findAll({
       where: { companyId, status: "disponivel" },
       order: [["number", "ASC"]],
@@ -276,7 +297,9 @@ export const aparelhosParaAgente = async (
     }),
     DevicePrice.findAll({ where: { companyId }, order: [["position", "ASC"]] }),
     lerTaxas(companyId),
-    lerSetting(companyId, CHAVE_REGRAS)
+    lerSetting(companyId, CHAVE_REGRAS),
+    lerSetting(companyId, CHAVE_MSG_SEMINOVO),
+    lerSetting(companyId, CHAVE_MSG_LACRADO)
   ]);
 
   const referencia = (a: UsedDevice) => {
@@ -296,10 +319,25 @@ export const aparelhosParaAgente = async (
     .map(t => t.replace(/iphone/g, "").replace(/gb$/, ""))
     .filter(Boolean);
 
-  const aparelhos = disponiveis
+  const lista = disponiveis
     .map(a => {
       const preco = a.askingPrice ? numero(a.askingPrice) : referencia(a);
+      const parcelas = preco ? parcelamento(preco, taxas) : [];
+      const modeloDaMensagem = a.condition === "novo" ? msgLacrado : msgSeminovo;
+      const doze = parcelas.find(p => p.parcelas === 12);
       return {
+        // Mensagem pronta da loja já preenchida: o agente a envia como está,
+        // pelo marcador [[aparelho:<numero>]] (não redigita).
+        mensagemPronta:
+          modeloDaMensagem && preco
+            ? mensagemPronta(modeloDaMensagem, {
+                modelo: a.model,
+                capacidade: a.capacity,
+                cor: a.color,
+                avista: preco,
+                parcela12: doze ? doze.parcela : null
+              })
+            : null,
         numero: a.number,
         condicao: a.condition === "novo" ? "novo (lacrado)" : "seminovo",
         modelo: [a.brand && !/apple/i.test(a.brand) ? a.brand : null, a.model]
@@ -309,9 +347,10 @@ export const aparelhosParaAgente = async (
         cor: a.color || null,
         bateria: a.condition === "novo" ? null : a.batteryHealth ?? null,
         precoAVista: preco,
-        parcelamento: preco ? parcelamento(preco, taxas) : [],
+        parcelamento: parcelas,
         garantiaDias: a.warrantyPlanDays ?? null,
-        garantia: a.warrantyNote || null
+        garantia: a.warrantyNote || null,
+        quantidade: 1
       };
     })
     .filter(a => {
@@ -321,6 +360,17 @@ export const aparelhosParaAgente = async (
         .replace(/iphone/g, "");
       return termos.every(t => alvo.replace(/gb/g, "").includes(t));
     });
+
+  // Unidades iguais (mesma condição, modelo, capacidade, cor, bateria e preço)
+  // viram UMA linha com a quantidade: 5 iPhones 15 lacrados não são 5 ofertas.
+  const porChave = new Map<string, (typeof lista)[number]>();
+  for (const a of lista) {
+    const chave = [a.condicao, a.modelo, a.capacidade, a.cor, a.bateria, a.precoAVista].join("|");
+    const ja = porChave.get(chave);
+    if (ja) ja.quantidade += 1;
+    else porChave.set(chave, a);
+  }
+  const aparelhos = [...porChave.values()];
 
   const troca = tabela.filter(l => l.kind === "troca");
   const resposta: any = {

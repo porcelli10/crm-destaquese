@@ -89,6 +89,8 @@ const DevicePriceTableModal = ({ open, onClose }) => {
   const [linhas, setLinhas] = useState({ seminovo: [], lacrado: [], troca: [] });
   const [taxas, setTaxas] = useState({});
   const [regras, setRegras] = useState("");
+  const [mensagemSeminovo, setMensagemSeminovo] = useState("");
+  const [mensagemLacrado, setMensagemLacrado] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [importando, setImportando] = useState(false);
 
@@ -127,6 +129,8 @@ const DevicePriceTableModal = ({ open, onClose }) => {
     });
     setTaxas(data.taxas || {});
     setRegras(data.regrasTroca || "");
+    setMensagemSeminovo(data.mensagemSeminovo || "");
+    setMensagemLacrado(data.mensagemLacrado || "");
   };
 
   useEffect(() => {
@@ -150,6 +154,8 @@ const DevicePriceTableModal = ({ open, onClose }) => {
         const { data } = await api.put("/used-devices/price-table-settings", {
           taxas,
           regrasTroca: regras,
+          mensagemSeminovo,
+          mensagemLacrado,
         });
         aplicar(data);
       } else {
@@ -397,6 +403,35 @@ const DevicePriceTableModal = ({ open, onClose }) => {
               fullWidth
               multiline
               minRows={2}
+              disabled={!admin}
+            />
+
+            <div className={classes.ajuda} style={{ marginTop: 12 }}>
+              Mensagem pronta que o agente de IA envia ao passar o valor de um aparelho, como está aqui.
+              Use {"{{modelo}}"}, {"{{parcela12}}"} e {"{{avista}}"} onde entram os dados de cada aparelho.
+            </div>
+            <TextField
+              label="Mensagem pronta — seminovo"
+              value={mensagemSeminovo}
+              onChange={(e) => setMensagemSeminovo(e.target.value)}
+              variant="outlined"
+              margin="dense"
+              fullWidth
+              multiline
+              minRows={4}
+              maxRows={14}
+              disabled={!admin}
+            />
+            <TextField
+              label="Mensagem pronta — lacrado (novo)"
+              value={mensagemLacrado}
+              onChange={(e) => setMensagemLacrado(e.target.value)}
+              variant="outlined"
+              margin="dense"
+              fullWidth
+              multiline
+              minRows={4}
+              maxRows={14}
               disabled={!admin}
             />
 

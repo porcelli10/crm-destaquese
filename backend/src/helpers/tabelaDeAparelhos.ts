@@ -27,7 +27,48 @@ export interface PlanilhaLida {
   linhas: LinhaDePreco[];
   taxas: TaxasDeCartao;
   regrasTroca: string;
+  /** Mensagem pronta por tipo, com {{modelo}}, {{parcela12}} e {{avista}}. */
+  mensagens: { seminovo: string; lacrado: string };
 }
+
+/** O bloco do aparelho que a planilha da Fast põe entre o cabeçalho e o rodapé. */
+export const BLOCO_DO_APARELHO = [
+  "*📲 {{modelo}}*",
+  "Parcelado em 12x de {{parcela12}}",
+  "Ou com desconto à vista (pix/dinheiro): {{avista}}"
+].join(String.fromCharCode(10));
+
+const LINHA_EM_BRANCO = String.fromCharCode(10, 10);
+
+// O toLocaleString separa "R$" com espaço não-quebrável; vai espaço comum.
+const ESPACO_DURO = new RegExp(String.fromCharCode(0xa0), "g");
+const dinheiroBr = (v: number) =>
+  v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(ESPACO_DURO, " ");
+
+/**
+ * Preenche a mensagem pronta de UM aparelho. Variável sem valor fica vazia,
+ * nunca com o nome da variável aparecendo para o cliente.
+ */
+export const mensagemPronta = (
+  modelo: string,
+  dados: {
+    modelo: string;
+    capacidade?: string | null;
+    cor?: string | null;
+    avista: number | null;
+    parcela12: number | null;
+  }
+): string => {
+  const valores: Record<string, string> = {
+    modelo: [dados.modelo, dados.capacidade].filter(Boolean).join(" "),
+    cor: dados.cor || "",
+    avista: dados.avista ? dinheiroBr(dados.avista) : "",
+    parcela12: dados.parcela12 ? dinheiroBr(dados.parcela12) : ""
+  };
+  return String(modelo || "")
+    .replace(/{{\s*(\w+)\s*}}/g, (_m, k) => valores[k] ?? "")
+    .trim();
+};
 
 const SEM_ACENTO = (t: string) =>
   t.normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -195,7 +236,23 @@ export const lerPlanilhaDeAparelhos = (linhas: any[][]): PlanilhaLida => {
     }
   }
 
-  return { linhas: resultado, taxas, regrasTroca };
+  // Mensagem pronta: o cabeçalho fica na célula abaixo de "Modelo SEMINOVO"
+  // (e LACRADO) e o rodapé logo abaixo dele; o bloco do aparelho vai no meio.
+  const mensagem = (titulo: string): string => {
+    const c = acharCelula(linhas, titulo);
+    if (!c) return "";
+    const cab = String((linhas[c[0] + 1] || [])[c[1]] ?? "").trim();
+    const rod = String((linhas[c[0] + 2] || [])[c[1]] ?? "").trim();
+    if (!cab && !rod) return "";
+    return [cab, BLOCO_DO_APARELHO, rod].filter(Boolean).join(LINHA_EM_BRANCO);
+  };
+
+  return {
+    linhas: resultado,
+    taxas,
+    regrasTroca,
+    mensagens: { seminovo: mensagem("modelo seminovo"), lacrado: mensagem("modelo lacrado") }
+  };
 };
 
 /** Confere e normaliza as taxas vindas da tela. */
