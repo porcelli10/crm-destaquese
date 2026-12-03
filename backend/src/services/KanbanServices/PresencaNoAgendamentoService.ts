@@ -10,7 +10,10 @@ import {
   CHAVE_PRESENCA,
   CHAVE_PRESENCA_DESDE,
   CHAVE_PRESENCA_MINUTOS,
+  CHAVE_PRESENCA_OPCOES,
   MARCADOR_AVISO,
+  acharOpcaoDaPresenca,
+  lerOpcoesDaPresenca,
   acaoDaPresenca,
   ehColunaDeFalta,
   horaDoBrasil,
@@ -58,21 +61,51 @@ export { presencaDosCards } from "./PresencaNoAgendamentoLeitura";
 
 const TETO_POR_RODADA = 50;
 
-/** O botão "Registrar presença". Idempotente: a segunda vez devolve a primeira. */
+/**
+ * O botão "Registrar presença". Idempotente: a segunda vez devolve a primeira.
+ *
+ * Com opções configuradas (`presencaAgendamentoOpcoes`), a escolha é
+ * obrigatória: o nome vai para a linha do tempo e, se a opção tiver coluna, o
+ * card vai para ela pelo `SetTicketStageService` (a troca do arrastar, com
+ * automação "ao entrar"). A coluna é conferida ANTES de gravar: escolhida e
+ * apagada depois, nada é registrado e a tela diz por quê.
+ */
 export const registrarPresenca = async ({
   ticketId,
   companyId,
-  userId
+  userId,
+  opcao
 }: {
   ticketId: number;
   companyId: number;
   userId: number;
-}): Promise<PresencaRegistrada> => {
+  opcao?: string | null;
+}): Promise<PresencaRegistrada & { movidoPara?: string | null }> => {
   const [card] = await cardsEmAgendamento(companyId, [ticketId]);
   if (!card) throw new AppError("ERR_PRESENCA_FORA_DO_AGENDAMENTO", 400);
 
   const jaTem = (await presencasDosCards([card])).get(ticketId);
   if (jaTem?.via === "botao") return jaTem;
+
+  const opcoes = lerOpcoesDaPresenca(await lerSetting(companyId, CHAVE_PRESENCA_OPCOES));
+  let escolhida = null as ReturnType<typeof acharOpcaoDaPresenca>;
+  let destino: Tag | null = null;
+  if (opcoes.length) {
+    escolhida = acharOpcaoDaPresenca(opcoes, opcao);
+    if (!escolhida) throw new AppError("Escolha o resultado da visita.", 400);
+    if (escolhida.destino && escolhida.destino !== card.tag.id) {
+      destino = await Tag.findOne({
+        where: { id: escolhida.destino, companyId, kanban: 1 },
+        attributes: ["id", "name"]
+      });
+      if (!destino) {
+        throw new AppError(
+          `A coluna da opção "${escolhida.nome}" não existe mais. Ajuste em Configurações › Opções › Kanban.`,
+          400
+        );
+      }
+    }
+  }
 
   const evento = await RegistrarEventoDoTicketService({
     ticketId,
@@ -81,13 +114,31 @@ export const registrarPresenca = async ({
     userId,
     payload: {
       horario: card.textoDoHorario,
-      coluna: card.tag.name
+      coluna: card.tag.name,
+      ...(escolhida ? { resultado: escolhida.nome } : {}),
+      ...(destino ? { paraColuna: destino.name } : {})
     }
   });
   if (!evento) throw new AppError("ERR_PRESENCA_NAO_GRAVADA", 500);
 
+  let movidoPara: string | null = null;
+  if (destino) {
+    try {
+      await SetTicketStageService({ ticketId, tagId: destino.id, companyId, actionUserId: userId });
+      movidoPara = destino.name;
+    } catch (err: any) {
+      logger.warn(`[presenca] ticket ${ticketId}: presença registrada, mas o card não foi para "${destino.name}": ${err?.message}`);
+    }
+  }
+
   await EmitTicketUpdate(ticketId, companyId);
-  return { em: evento.createdAt, por: (evento as any).user?.name ?? null, via: "botao" };
+  return {
+    em: evento.createdAt,
+    por: (evento as any).user?.name ?? null,
+    via: "botao",
+    resultado: escolhida?.nome ?? null,
+    movidoPara
+  };
 };
 
 /**

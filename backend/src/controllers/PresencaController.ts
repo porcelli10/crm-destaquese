@@ -7,11 +7,14 @@ export const registrar = async (req: Request, res: Response): Promise<Response> 
   const presenca = await registrarPresenca({
     ticketId: Number(req.params.ticketId),
     companyId,
-    userId: Number(id)
+    userId: Number(id),
+    opcao: req.body?.opcao ?? null
   });
   return res.json({
     registradaEm: presenca.em,
     registradaPor: presenca.por,
-    via: presenca.via
+    via: presenca.via,
+    resultado: presenca.resultado ?? null,
+    movidoPara: (presenca as any).movidoPara ?? null
   });
 };

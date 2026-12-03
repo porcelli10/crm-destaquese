@@ -244,6 +244,8 @@ export default function Options(props) {
    * Vazio = a regra automática (Agendado → Não compareceu do mesmo funil).
    */
   const [presencaRegras, setPresencaRegras] = useState([]);
+  // Opções do popup do botão (2026-12-03): [{ nome, destino }].
+  const [presencaOpcoes, setPresencaOpcoes] = useState([]);
   const [caixaFechamento, setCaixaFechamento] = useState("disabled");
   const [loadingCaixaFechamento, setLoadingCaixaFechamento] = useState(false);
 
@@ -325,6 +327,17 @@ export default function Options(props) {
       const presencaMin = settings.find((s) => s.key === "presencaAgendamentoMinutos");
       if (presencaMin && /^[0-9]{2,4}$/.test(String(presencaMin.value))) {
         setPresencaMinutos(String(Number(presencaMin.value)));
+      }
+      const presencaOpc = settings.find((s) => s.key === "presencaAgendamentoOpcoes");
+      try {
+        const lista = JSON.parse(presencaOpc?.value || "[]");
+        setPresencaOpcoes(
+          Array.isArray(lista)
+            ? lista.map((o) => ({ nome: String(o?.nome || ""), destino: Number(o?.destino) || "" }))
+            : []
+        );
+      } catch (e) {
+        setPresencaOpcoes([]);
       }
       const presencaReg = settings.find((s) => s.key === "presencaAgendamentoRegras");
       try {
@@ -566,6 +579,17 @@ export default function Options(props) {
     if (JSON.stringify(completas) === JSON.stringify(anteriores)) return;
     setLoadingPresenca(true);
     await update({ key: "presencaAgendamentoRegras", value: JSON.stringify(completas) });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingPresenca(false);
+  }
+
+  async function salvarPresencaOpcoes(lista) {
+    setPresencaOpcoes(lista);
+    const limpas = lista
+      .map((o) => ({ nome: String(o.nome || "").trim(), destino: Number(o.destino) || null }))
+      .filter((o) => o.nome);
+    setLoadingPresenca(true);
+    await update({ key: "presencaAgendamentoOpcoes", value: JSON.stringify(limpas) });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingPresenca(false);
   }
@@ -1381,6 +1405,80 @@ export default function Options(props) {
                   onClick={() => setPresencaRegras([...presencaRegras, { origem: "", destino: "" }])}
                 >
                   Adicionar coluna
+                </Button>
+              </div>
+            </Bloco>
+          )}
+          {presenca === "enabled" && (
+            <Bloco termos="opções resultado popup fechou não fechou visita registrar presença">
+              <div style={{ paddingLeft: 24, marginTop: 16 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Opções ao registrar presença</div>
+                <div style={{ fontSize: 13, opacity: 0.75, margin: "2px 0 8px" }}>
+                  Com opções, o botão abre um popup para escolher como foi a visita (ex.: Fechou, Não fechou,
+                  Vai pensar). O resultado fica na linha do tempo e no card. Se a opção tiver coluna, o card vai
+                  para ela (e a automação da coluna roda). Sem nenhuma opção, o botão registra direto, sem perguntar.
+                </div>
+                {presencaOpcoes.map((opcao, i) => (
+                  <div
+                    key={i}
+                    style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}
+                  >
+                    <TextField
+                      variant="outlined"
+                      size="small"
+                      label="Nome da opção"
+                      value={opcao.nome}
+                      inputProps={{ maxLength: 40 }}
+                      onChange={(e) =>
+                        setPresencaOpcoes(
+                          presencaOpcoes.map((o, j) => (j === i ? { ...o, nome: e.target.value } : o))
+                        )
+                      }
+                      onBlur={() => salvarPresencaOpcoes(presencaOpcoes)}
+                      style={{ minWidth: 200 }}
+                    />
+                    <span style={{ opacity: 0.7 }}>move o card para</span>
+                    <TextField
+                      select
+                      variant="outlined"
+                      size="small"
+                      label="Coluna (opcional)"
+                      value={opcao.destino || ""}
+                      onChange={(e) =>
+                        salvarPresencaOpcoes(
+                          presencaOpcoes.map((o, j) =>
+                            j === i ? { ...o, destino: Number(e.target.value) || "" } : o
+                          )
+                        )
+                      }
+                      style={{ minWidth: 220 }}
+                    >
+                      <MenuItem value="">Não mover</MenuItem>
+                      {colunasDoKanban.map((c) => (
+                        <MenuItem key={c.id} value={c.id}>
+                          {c.rotulo}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                    <Tooltip title="Remover">
+                      <IconButton
+                        size="small"
+                        aria-label="Remover opção"
+                        onClick={() => salvarPresencaOpcoes(presencaOpcoes.filter((_, j) => j !== i))}
+                      >
+                        <DeleteOutlineIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </div>
+                ))}
+                <Button
+                  variant="outlined"
+                  color="primary"
+                  size="small"
+                  disabled={presencaOpcoes.length >= 8}
+                  onClick={() => setPresencaOpcoes([...presencaOpcoes, { nome: "", destino: "" }])}
+                >
+                  Adicionar opção
                 </Button>
               </div>
             </Bloco>

@@ -952,12 +952,36 @@ const Kanban = () => {
    * registra — não move o card. O quadro se atualiza pelo socket
    * (EmitTicketUpdate no servidor), que traz o `ticket.presenca` novo.
    */
-  const registrarPresenca = async (ticketId) => {
+  /*
+   * Opções do botão (2026-12-03, `presencaAgendamentoOpcoes`): com opções, o
+   * clique abre o popup "Como foi a visita?" e a escolha vai junto. Em REF
+   * porque o card é construído uma vez e o onClick fecharia sobre o estado
+   * do primeiro render.
+   */
+  const presencaOpcoesRef = useRef([]);
+  const [presencaPopup, setPresencaPopup] = useState(null);
+  const [presencaEnviando, setPresencaEnviando] = useState(false);
+
+  const registrarPresenca = async (ticketId, nomeDoContato, opcao) => {
+    if (!opcao && presencaOpcoesRef.current.length) {
+      setPresencaPopup({ ticketId, nome: nomeDoContato || "" });
+      return;
+    }
+    setPresencaEnviando(true);
     try {
-      await api.post(`/kanban/tickets/${ticketId}/presence`);
-      toast.success("Presença registrada");
+      const { data } = await api.post(`/kanban/tickets/${ticketId}/presence`, opcao ? { opcao } : {});
+      toast.success(
+        data?.movidoPara
+          ? `Presença registrada · ${data.resultado} — card movido para ${data.movidoPara}`
+          : data?.resultado
+          ? `Presença registrada · ${data.resultado}`
+          : "Presença registrada"
+      );
+      setPresencaPopup(null);
     } catch (err) {
       toastError(err);
+    } finally {
+      setPresencaEnviando(false);
     }
   };
 
@@ -1546,6 +1570,15 @@ const Kanban = () => {
       const setting = (data || []).find((s) => s.key === "kanbanCardFields");
       if (setting?.value) {
         setCardFields({ ...DEFAULT_CARD_FIELDS, ...JSON.parse(setting.value) });
+      }
+      try {
+        const opc = (data || []).find((s) => s.key === "presencaAgendamentoOpcoes");
+        const lista = JSON.parse(opc?.value || "[]");
+        presencaOpcoesRef.current = Array.isArray(lista)
+          ? lista.filter((o) => o && String(o.nome || "").trim())
+          : [];
+      } catch (e) {
+        presencaOpcoesRef.current = [];
       }
       // A coluna de fechamento NÃO sai daqui: ela é do FUNIL
       // (`Pipelines.closedTagId`). Ver o efeito logo abaixo.
@@ -2406,6 +2439,7 @@ const Kanban = () => {
                   <HowToRegOutlinedIcon style={{ fontSize: 15 }} />
                   <span>
                     {p.via === "os" ? "O.S. aberta" : "Presença registrada"} às {quando(p.registradaEm)}
+                    {p.resultado ? ` · ${p.resultado}` : ""}
                     {p.registradaPor ? ` · ${p.registradaPor}` : ""}
                   </span>
                 </div>
@@ -2418,7 +2452,7 @@ const Kanban = () => {
                   style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
                   onClick={(e) => {
                     e.stopPropagation();
-                    registrarPresenca(ticket.id);
+                    registrarPresenca(ticket.id, ticket.contact?.name);
                   }}
                 >
                   <HowToRegOutlinedIcon style={{ fontSize: 15 }} />
@@ -3617,6 +3651,44 @@ const Kanban = () => {
       />
 
       {/* Modal: Detalhes do card */}
+      <Dialog
+        open={!!presencaPopup}
+        onClose={() => !presencaEnviando && setPresencaPopup(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>Como foi a visita?</DialogTitle>
+        <DialogContent>
+          {presencaPopup?.nome && (
+            <Typography variant="body2" style={{ marginBottom: 12, opacity: 0.75 }}>
+              {presencaPopup.nome}
+            </Typography>
+          )}
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {presencaOpcoesRef.current.map((o) => (
+              <Button
+                key={o.nome}
+                variant="outlined"
+                color="primary"
+                disabled={presencaEnviando}
+                onClick={() => registrarPresenca(presencaPopup.ticketId, presencaPopup.nome, o.nome)}
+                style={{ justifyContent: "flex-start", textTransform: "none" }}
+              >
+                {o.nome}
+              </Button>
+            ))}
+          </div>
+          <Typography variant="caption" style={{ display: "block", marginTop: 12, opacity: 0.7 }}>
+            A presença fica registrada com o resultado escolhido. Se a opção tiver coluna configurada, o card vai
+            para ela.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPresencaPopup(null)} disabled={presencaEnviando}>
+            Cancelar
+          </Button>
+        </DialogActions>
+      </Dialog>
       <CardDetailsModal
         open={detailsOpen}
         onClose={() => setDetailsOpen(false)}

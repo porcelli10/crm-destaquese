@@ -48,6 +48,8 @@ export interface PresencaRegistrada {
   em: Date;
   por: string | null;
   via: "botao" | "os";
+  /** A opção escolhida no popup ("Fechou", "Não fechou"…), se houver. */
+  resultado?: string | null;
 }
 
 export const lerSetting = async (companyId: number, key: string): Promise<string | null> => {
@@ -145,7 +147,8 @@ export const presencasDosCards = async (
       resultado.set(card.ticketId, {
         em: ev.createdAt,
         por: (ev as any).user?.name ?? null,
-        via: "botao"
+        via: "botao",
+        resultado: (ev as any).payload?.resultado ?? null
       });
     }
   }
@@ -196,7 +199,8 @@ export const presencaDosCards = async (
       limite: c.horario ? limiteDaPresenca(c.horario, tolerancia).toISOString() : null,
       registradaEm: p ? p.em.toISOString() : null,
       registradaPor: p?.por ?? null,
-      via: p?.via ?? null
+      via: p?.via ?? null,
+      resultado: p?.resultado ?? null
     };
   }
   return mapa;

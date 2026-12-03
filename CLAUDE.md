@@ -7590,6 +7590,15 @@ botão **só registra** (não move o card), e há **aviso antes** de mover.
   e a regra por nome/papel deixa de valer; vazio = automático. Destino apagado
   depois = o card não é movido (WARN), nunca cai em outra coluna. Regras puras
   em `lerRegrasDaPresenca`.
+- **Opções do botão (2026-12-03)**: `Settings.presencaAgendamentoOpcoes` =
+  `[{nome, destino}]` (até 8, nome até 40), em Opções › Kanban › "Opções ao
+  registrar presença". Com opções, o botão abre o popup "Como foi a visita?"
+  e a escolha é obrigatória (`opcao` no POST); o nome vai no payload do
+  `attendance_confirmed` (`resultado`) e aparece no card e na linha do tempo.
+  Opção com coluna move o card pelo `SetTicketStageService` com o
+  `actionUserId` (automação "ao entrar" roda); coluna apagada = recusa antes
+  de gravar. Sem opções, o botão registra direto, como antes. Regras puras:
+  `lerOpcoesDaPresenca` / `acharOpcaoDaPresenca`.
 - Medido antes: ~2.050 movimentos manuais de "Agendado" para "Não compareceu"
   em 30 dias (IBTECH 1.782).
 

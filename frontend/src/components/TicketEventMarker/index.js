@@ -274,9 +274,12 @@ export const frase = (evento) => {
 
     case "attendance_confirmed": {
       const nome = autor(evento, "userName");
+      const extra = `${p.resultado ? ` — ${p.resultado}` : ""}${
+        p.paraColuna ? ` (card movido para ${p.paraColuna})` : ""
+      }`;
       return nome
-        ? [n(nome), t(" registrou a presença do cliente")]
-        : [t("Presença do cliente registrada")];
+        ? [n(nome), t(` registrou a presença do cliente${extra}`)]
+        : [t(`Presença do cliente registrada${extra}`)];
     }
 
     case "attendance_missed":

@@ -224,3 +224,60 @@ export const ehColunaDeAgendamento = (tag: { name?: string; papel?: string | nul
 /** A coluna de falta: papel 'no_show', ou sem papel e nome "Não compareceu". */
 export const ehColunaDeFalta = (tag: { name?: string; papel?: string | null }): boolean =>
   tag.papel === "no_show" || (!tag.papel && normalizarNome(tag.name) === "nao compareceu");
+
+/**
+ * As opções do botão "Registrar presença" (2026-12-03): JSON
+ * `[{ "nome": "Fechou", "destino": <tagId|null> }]`. Com opções, o botão abre
+ * um popup e a pessoa escolhe o resultado; o nome vai para a linha do tempo e,
+ * se a opção tiver coluna, o card é levado para ela. Vazio/ausente = o botão
+ * registra direto, como antes (não move).
+ */
+export const CHAVE_PRESENCA_OPCOES = "presencaAgendamentoOpcoes";
+export const MAX_OPCOES_DA_PRESENCA = 8;
+export const TAMANHO_DO_NOME_DA_OPCAO = 40;
+
+export interface OpcaoDaPresenca {
+  nome: string;
+  destino: number | null;
+}
+
+/**
+ * Lê as opções gravadas. Lixo vira lista vazia, nome em branco sai, nome
+ * repetido (sem acento/maiúscula) fica com o primeiro, destino inválido vira
+ * nulo (a opção só registra), e o teto é de 8.
+ */
+export const lerOpcoesDaPresenca = (valor: unknown): OpcaoDaPresenca[] => {
+  let lista: unknown;
+  try {
+    lista = typeof valor === "string" ? JSON.parse(valor) : valor;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(lista)) return [];
+  const vistos = new Set<string>();
+  const opcoes: OpcaoDaPresenca[] = [];
+  for (const item of lista) {
+    const nome = String((item as any)?.nome ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, TAMANHO_DO_NOME_DA_OPCAO);
+    if (!nome) continue;
+    const chave = normalizarNome(nome);
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    const d = Number((item as any)?.destino);
+    opcoes.push({ nome, destino: Number.isInteger(d) && d > 0 ? d : null });
+    if (opcoes.length >= MAX_OPCOES_DA_PRESENCA) break;
+  }
+  return opcoes;
+};
+
+/** A opção escolhida, pelo nome (sem acento/maiúscula). */
+export const acharOpcaoDaPresenca = (
+  opcoes: OpcaoDaPresenca[],
+  nome: unknown
+): OpcaoDaPresenca | null => {
+  const chave = normalizarNome(nome);
+  if (!chave) return null;
+  return opcoes.find(o => normalizarNome(o.nome) === chave) || null;
+};
