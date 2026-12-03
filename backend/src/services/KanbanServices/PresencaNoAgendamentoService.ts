@@ -90,8 +90,22 @@ export const registrarPresenca = async ({
   return { em: evento.createdAt, por: (evento as any).user?.name ?? null, via: "botao" };
 };
 
-/** A coluna de falta do MESMO funil da coluna de agendamento do card. */
-const colunaDeFalta = async (companyId: number, origem: Tag): Promise<Tag | null> => {
+/**
+ * Para onde o card vai sem presença: a coluna escolhida pela empresa para a
+ * coluna dele, senão a coluna de falta do MESMO funil.
+ */
+const colunaDeFalta = async (
+  companyId: number,
+  origem: Tag,
+  destinoId: number | null = null
+): Promise<Tag | null> => {
+  if (destinoId) {
+    // Escolhida e apagada depois: não adivinha outra.
+    return Tag.findOne({
+      where: { id: destinoId, companyId, kanban: 1 },
+      attributes: ["id", "name", "papel", "pipelineId"]
+    });
+  }
   const colunas = (await Tag.findAll({
     where: { companyId, kanban: 1, pipelineId: origem.pipelineId ?? null },
     attributes: ["id", "name", "papel", "pipelineId"],
@@ -165,13 +179,15 @@ const verificarEmpresa = async (companyId: number, agora: Date): Promise<void> =
     if (acao === "nada") continue;
 
     const limite = limiteDaPresenca(horario, tolerancia);
-    const destino = await colunaDeFalta(companyId, card.tag);
+    const destino = await colunaDeFalta(companyId, card.tag, card.destinoId);
     if (!destino) {
       const chave = `${companyId}:${card.tag.id}`;
       if (!semDestinoAvisado.has(chave)) {
         semDestinoAvisado.add(chave);
         logger.warn(
-          `[presenca] empresa ${companyId}: a coluna "${card.tag.name}" não tem coluna de falta ("Não compareceu" ou papel no_show) no mesmo funil — nada é movido`
+          card.destinoId
+            ? `[presenca] empresa ${companyId}: a coluna de destino escolhida para "${card.tag.name}" não existe mais — nada é movido`
+            : `[presenca] empresa ${companyId}: a coluna "${card.tag.name}" não tem coluna de falta ("Não compareceu" ou papel no_show) no mesmo funil — nada é movido`
         );
       }
       continue;

@@ -11,7 +11,9 @@ import { ehCampoDeAgendamento } from "../../helpers/agendamentoDoCard";
 import {
   CHAVE_PRESENCA,
   CHAVE_PRESENCA_MINUTOS,
+  CHAVE_PRESENCA_REGRAS,
   ehColunaDeAgendamento,
+  lerRegrasDaPresenca,
   horarioDoAgendamento,
   limiteDaPresenca,
   toleranciaEmMinutos
@@ -34,6 +36,8 @@ export interface CardEmAgendamento {
   userId: number | null;
   companyId: number;
   tag: Tag;
+  /** Coluna de destino escolhida pela empresa; nulo = a regra automática. */
+  destinoId: number | null;
   entrouEm: Date;
   textoDoHorario: string | null;
   campoGravadoEm: Date | null;
@@ -60,10 +64,16 @@ export const cardsEmAgendamento = async (
   ticketIds?: number[],
   agora: Date = new Date()
 ): Promise<CardEmAgendamento[]> => {
-  const colunas = (await Tag.findAll({
+  // Colunas escolhidas pela empresa vencem a regra por nome/papel.
+  const regras = lerRegrasDaPresenca(await lerSetting(companyId, CHAVE_PRESENCA_REGRAS));
+  const destinoPorOrigem = new Map(regras.map(r => [r.origem, r.destino]));
+  const todas = await Tag.findAll({
     where: { companyId, kanban: 1 },
     attributes: ["id", "name", "papel", "pipelineId"]
-  })).filter(ehColunaDeAgendamento);
+  });
+  const colunas = regras.length
+    ? todas.filter(t => destinoPorOrigem.has(t.id))
+    : todas.filter(ehColunaDeAgendamento);
   if (!colunas.length) return [];
   if (ticketIds && !ticketIds.length) return [];
 
@@ -103,6 +113,7 @@ export const cardsEmAgendamento = async (
       userId: v.ticket.userId ? Number(v.ticket.userId) : null,
       companyId,
       tag: colunas.find(c => c.id === v.tagId) as Tag,
+      destinoId: destinoPorOrigem.get(v.tagId) ?? null,
       entrouEm: v.createdAt,
       textoDoHorario: texto,
       campoGravadoEm: campo?.updatedAt || null,

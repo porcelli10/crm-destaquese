@@ -25,6 +25,47 @@ export const CHAVE_PRESENCA_MINUTOS = "presencaAgendamentoMinutos";
  */
 export const CHAVE_PRESENCA_DESDE = "presencaAgendamentoDesde";
 
+/**
+ * As colunas escolhidas pela empresa (2026-12-03): JSON
+ * `[{ "origem": <tagId>, "destino": <tagId> }]`. `origem` é a coluna em que o
+ * card ganha o botão "Registrar presença"; `destino`, para onde vai se a
+ * presença não for registrada. Vazio/ausente = a regra automática
+ * (`ehColunaDeAgendamento` → `ehColunaDeFalta` do mesmo funil).
+ */
+export const CHAVE_PRESENCA_REGRAS = "presencaAgendamentoRegras";
+
+export interface RegraDaPresenca {
+  origem: number;
+  destino: number;
+}
+
+/**
+ * Lê as regras gravadas. Lixo vira lista vazia (= regra automática), item
+ * inválido sai, origem igual ao destino sai (o card nunca andaria), e a mesma
+ * origem repetida fica com a primeira.
+ */
+export const lerRegrasDaPresenca = (valor: unknown): RegraDaPresenca[] => {
+  let lista: unknown;
+  try {
+    lista = typeof valor === "string" ? JSON.parse(valor) : valor;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(lista)) return [];
+  const vistas = new Set<number>();
+  const regras: RegraDaPresenca[] = [];
+  for (const item of lista) {
+    const origem = Number((item as any)?.origem);
+    const destino = Number((item as any)?.destino);
+    if (!Number.isInteger(origem) || origem <= 0) continue;
+    if (!Number.isInteger(destino) || destino <= 0) continue;
+    if (origem === destino || vistas.has(origem)) continue;
+    vistas.add(origem);
+    regras.push({ origem, destino });
+  }
+  return regras;
+};
+
 /** Marcadores internos em `TicketCustomFields` (o "_" esconde do card). */
 export const MARCADOR_AVISO = "_presenca_aviso";
 

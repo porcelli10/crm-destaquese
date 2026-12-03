@@ -7518,6 +7518,13 @@ botão **só registra** (não move o card), e há **aviso antes** de mover.
   listagem do Kanban a usa; o serviço puxa `SetTicketStageService` → `config/auth`).
   O quadro recebe `ticket.presenca = {horario, limite, registradaEm, registradaPor, via}`
   só com a opção ligada.
+- **Colunas escolhidas (2026-12-03)**: `Settings.presencaAgendamentoRegras`
+  = `[{origem, destino}]` (ids de coluna), em Opções › Kanban › "Colunas".
+  `origem` = coluna com o botão; `destino` = para onde vai sem presença (pode
+  ser de outro funil). Com alguma regra, SÓ as colunas escolhidas têm o botão
+  e a regra por nome/papel deixa de valer; vazio = automático. Destino apagado
+  depois = o card não é movido (WARN), nunca cai em outra coluna. Regras puras
+  em `lerRegrasDaPresenca`.
 - Medido antes: ~2.050 movimentos manuais de "Agendado" para "Não compareceu"
   em 30 dias (IBTECH 1.782).
 

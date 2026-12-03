@@ -3,6 +3,10 @@ import React, { useEffect, useState } from "react";
 import MenuItem from "@material-ui/core/MenuItem";
 import Switch from "@material-ui/core/Switch";
 import TextField from "@material-ui/core/TextField";
+import Button from "@material-ui/core/Button";
+import IconButton from "@material-ui/core/IconButton";
+import Tooltip from "@material-ui/core/Tooltip";
+import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import api from "../../services/api";
 import useSettings from "../../hooks/useSettings";
 import { CHAVE_TIPO_DO_VALOR, atualizarCacheDoTipoDoValor } from "../../hooks/useTipoDoValor";
@@ -226,6 +230,12 @@ export default function Options(props) {
   const [presenca, setPresenca] = useState("disabled");
   const [presencaMinutos, setPresencaMinutos] = useState("60");
   const [loadingPresenca, setLoadingPresenca] = useState(false);
+  /*
+   * Colunas escolhidas para a presença: [{origem, destino}] (ids de coluna).
+   * Linha pela metade fica só na tela; grava-se só o que está completo.
+   * Vazio = a regra automática (Agendado → Não compareceu do mesmo funil).
+   */
+  const [presencaRegras, setPresencaRegras] = useState([]);
   const [caixaFechamento, setCaixaFechamento] = useState("disabled");
   const [loadingCaixaFechamento, setLoadingCaixaFechamento] = useState(false);
 
@@ -290,6 +300,19 @@ export default function Options(props) {
       const presencaMin = settings.find((s) => s.key === "presencaAgendamentoMinutos");
       if (presencaMin && /^[0-9]{2,4}$/.test(String(presencaMin.value))) {
         setPresencaMinutos(String(Number(presencaMin.value)));
+      }
+      const presencaReg = settings.find((s) => s.key === "presencaAgendamentoRegras");
+      try {
+        const lista = JSON.parse(presencaReg?.value || "[]");
+        setPresencaRegras(
+          Array.isArray(lista)
+            ? lista
+                .filter((r) => r && r.origem && r.destino)
+                .map((r) => ({ origem: Number(r.origem), destino: Number(r.destino) }))
+            : []
+        );
+      } catch (e) {
+        setPresencaRegras([]);
       }
 
       const caixaFech = settings.find(
@@ -498,6 +521,23 @@ export default function Options(props) {
     await update({ key: "presencaAgendamentoMinutos", value });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingPresenca(false);
+  }
+
+  async function salvarPresencaRegras(lista) {
+    setPresencaRegras(lista);
+    const completas = lista.filter((r) => r.origem && r.destino && r.origem !== r.destino);
+    const anteriores = presencaRegras.filter((r) => r.origem && r.destino && r.origem !== r.destino);
+    if (JSON.stringify(completas) === JSON.stringify(anteriores)) return;
+    setLoadingPresenca(true);
+    await update({ key: "presencaAgendamentoRegras", value: JSON.stringify(completas) });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingPresenca(false);
+  }
+
+  function alterarRegraDaPresenca(indice, campo, valor) {
+    salvarPresencaRegras(
+      presencaRegras.map((r, i) => (i === indice ? { ...r, [campo]: Number(valor) || "" } : r))
+    );
   }
 
   async function handleChangeCaixaFechamento(value) {
@@ -1111,11 +1151,87 @@ export default function Options(props) {
       <Secao id="kanban" titulo="Kanban" descricao="Regras do quadro, presença no agendamento e o lembrete de atualizar os cards.">
         <Opcao
           titulo="Registrar presença no agendamento"
-          descricao="O card na coluna Agendado ganha o botão Registrar presença. Se a hora marcada passa, mais a tolerância, sem presença registrada (nem O.S. aberta para o cliente), o card vai sozinho para Não compareceu — e a automação dessa coluna roda. 30 minutos antes, quem cuida do atendimento recebe um aviso. 'De manhã' vence às 12:00 e 'à tarde' às 18:00; card sem horário não é movido. Vale só para horários que vencem depois de ligar."
+          descricao="O card na coluna Agendado (ou nas colunas escolhidas abaixo) ganha o botão Registrar presença. Se a hora marcada passa, mais a tolerância, sem presença registrada (nem O.S. aberta para o cliente), o card vai sozinho para Não compareceu (ou para a coluna escolhida) — e a automação dessa coluna roda. 30 minutos antes, quem cuida do atendimento recebe um aviso. 'De manhã' vence às 12:00 e 'à tarde' às 18:00; card sem horário não é movido. Vale só para horários que vencem depois de ligar."
           termos="tolerância não compareceu falta agendado"
           salvando={loadingPresenca}
           controle={interruptor(presenca, handleChangePresenca, "Registrar presença no agendamento")}
         >
+          {presenca === "enabled" && (
+            <Bloco termos="colunas botão registrar presença mover não compareceu destino agendado">
+              <div style={{ paddingLeft: 24, marginTop: 8 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Colunas</div>
+                <div style={{ fontSize: 13, opacity: 0.75, margin: "2px 0 8px" }}>
+                  Em quais colunas o card ganha o botão Registrar presença, e para qual coluna ele vai se a presença
+                  não for registrada. Sem nenhuma linha, vale o automático: a coluna Agendado vai para Não
+                  compareceu do mesmo funil.
+                </div>
+                {presencaRegras.map((regra, i) => (
+                  <div
+                    key={i}
+                    style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}
+                  >
+                    <TextField
+                      select
+                      variant="outlined"
+                      size="small"
+                      label="Botão nesta coluna"
+                      value={regra.origem || ""}
+                      onChange={(e) => alterarRegraDaPresenca(i, "origem", e.target.value)}
+                      style={{ minWidth: 220 }}
+                    >
+                      {colunasDoKanban
+                        .filter(
+                          (c) =>
+                            c.id === regra.origem ||
+                            !presencaRegras.some((r, j) => j !== i && r.origem === c.id)
+                        )
+                        .map((c) => (
+                          <MenuItem key={c.id} value={c.id}>
+                            {c.rotulo}
+                          </MenuItem>
+                        ))}
+                    </TextField>
+                    <span style={{ opacity: 0.7 }}>sem presença, vai para</span>
+                    <TextField
+                      select
+                      variant="outlined"
+                      size="small"
+                      label="Coluna de destino"
+                      value={regra.destino || ""}
+                      onChange={(e) => alterarRegraDaPresenca(i, "destino", e.target.value)}
+                      style={{ minWidth: 220 }}
+                    >
+                      {colunasDoKanban
+                        .filter((c) => c.id !== regra.origem)
+                        .map((c) => (
+                          <MenuItem key={c.id} value={c.id}>
+                            {c.rotulo}
+                          </MenuItem>
+                        ))}
+                    </TextField>
+                    <Tooltip title="Remover">
+                      <IconButton
+                        size="small"
+                        aria-label="Remover coluna"
+                        onClick={() => salvarPresencaRegras(presencaRegras.filter((_, j) => j !== i))}
+                      >
+                        <DeleteOutlineIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </div>
+                ))}
+                <Button
+                  variant="outlined"
+                  color="primary"
+                  size="small"
+                  disabled={!colunasDoKanban.length}
+                  onClick={() => setPresencaRegras([...presencaRegras, { origem: "", destino: "" }])}
+                >
+                  Adicionar coluna
+                </Button>
+              </div>
+            </Bloco>
+          )}
           {presenca === "enabled" && (
             <Opcao
               aninhada

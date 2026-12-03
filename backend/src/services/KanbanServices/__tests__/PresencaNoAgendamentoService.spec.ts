@@ -9,7 +9,7 @@ jest.mock("../../TicketServices/AvisarNoPainelService", () => jest.fn());
 jest.mock("../../TicketServices/EmitTicketUpdate", () => jest.fn());
 jest.mock("../../TicketEventServices/RegistrarEventoDoTicketService", () => jest.fn());
 jest.mock("../../../models/Setting", () => ({ findAll: jest.fn(), findOrCreate: jest.fn() }));
-jest.mock("../../../models/Tag", () => ({ findAll: jest.fn() }));
+jest.mock("../../../models/Tag", () => ({ findAll: jest.fn(), findOne: jest.fn() }));
 jest.mock("../../../models/TicketCustomField", () => ({
   findAll: jest.fn(),
   findOne: jest.fn(),
@@ -71,6 +71,25 @@ const configurar = ({ desde = "2026-12-01T00:00:00.000Z", presenca = false, avis
 beforeEach(() => jest.clearAllMocks());
 
 describe("VerificarPresencaNoAgendamento", () => {
+  it("coluna de destino escolhida: move para ela, não para a da regra automática", async () => {
+    configurar();
+    (Leitura.cardsEmAgendamento as jest.Mock).mockResolvedValue([card({ destinoId: 42 })]);
+    (Tag.findOne as jest.Mock).mockResolvedValue({ id: 42, name: "Faltou", papel: null, pipelineId: 2 });
+    await VerificarPresencaNoAgendamento(new Date("2026-12-02T18:05:00Z"));
+    expect(Tag.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 42, companyId: 1, kanban: 1 } })
+    );
+    expect(SetTicketStageService).toHaveBeenCalledWith(expect.objectContaining({ tagId: 42 }));
+  });
+
+  it("coluna de destino escolhida e apagada: não move para outra", async () => {
+    configurar();
+    (Leitura.cardsEmAgendamento as jest.Mock).mockResolvedValue([card({ destinoId: 42 })]);
+    (Tag.findOne as jest.Mock).mockResolvedValue(null);
+    await VerificarPresencaNoAgendamento(new Date("2026-12-02T18:05:00Z"));
+    expect(SetTicketStageService).not.toHaveBeenCalled();
+  });
+
   it("vencido sem presença: move para a coluna de falta e registra o motivo", async () => {
     configurar();
     await VerificarPresencaNoAgendamento(new Date("2026-12-02T18:05:00Z"));

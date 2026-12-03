@@ -130,3 +130,28 @@ describe("auxiliares", () => {
     expect(ehColunaDeFalta({ name: "Faltou", papel: "no_show" })).toBe(true);
   });
 });
+
+describe("lerRegrasDaPresenca", () => {
+  const { lerRegrasDaPresenca } = require("../presencaNoAgendamento");
+  it("lê as regras gravadas", () => {
+    expect(lerRegrasDaPresenca('[{"origem":10,"destino":11},{"origem":"20","destino":"21"}]')).toEqual([
+      { origem: 10, destino: 11 },
+      { origem: 20, destino: 21 }
+    ]);
+  });
+  it("lixo, ausente e não-lista viram regra automática (vazio)", () => {
+    expect(lerRegrasDaPresenca(null)).toEqual([]);
+    expect(lerRegrasDaPresenca("{quebrado")).toEqual([]);
+    expect(lerRegrasDaPresenca('{"origem":1}')).toEqual([]);
+  });
+  it("tira item incompleto, origem = destino e origem repetida", () => {
+    expect(
+      lerRegrasDaPresenca([
+        { origem: 10 },
+        { origem: 5, destino: 5 },
+        { origem: 10, destino: 11 },
+        { origem: 10, destino: 12 }
+      ])
+    ).toEqual([{ origem: 10, destino: 11 }]);
+  });
+});
