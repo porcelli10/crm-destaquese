@@ -19481,3 +19481,20 @@ acesso ao servidor para o Rafael, abrir na API o que faltar, uma rota por necess
 (empresa 42, 28/11), a troca nos funis só saiu com SQL de dentro do servidor. Código: `TrocarTemplateDoFunilViaApi`
 (`ConfigurarFunilViaApiService.ts`), teste `TrocarTemplateDoFunilViaApi.spec.ts`. No ar em 30/11 (`899894f`, rollback
 `crm-destaquese-backend:rollback-20261130-212726`).
+
+## Link de avaliação do Google no cadastro da empresa (2026-12-04)
+
+`Companies.googleReviewUrl` (Configurações › Empresas, campo "Link de avaliação do Google"; normalizado por
+`linkDeAvaliacaoDoCadastro` em `helpers/avaliacaoDoGoogle.ts`, inválido = 400, vazio apaga). De lá sai o link de:
+- `avaliacao_google` — criado na **conexão oficial nova** (`InstalarFunilDeReagendamentoService`, opção
+  `comAvaliacaoGoogle`) e **ao salvar o link** (`InstalarAvaliacaoGoogleService`, sem esperar, uma vez por WABA,
+  pula conta que já tem um `avaliacao_google` em qualquer situação). Texto lido do modelo de Kanban
+  (`templateAvaliacaoGoogle.ts`), não duplicado. Sem link, não cria.
+- modelo de Kanban "Assistência técnica" (link do pedido vence; sem ele, o do cadastro) e o template de pedido da
+  pesquisa da entrega (`CriarTemplateDaPesquisaService`).
+
+A conexão oficial nova também cria o **`ordem_de_servico`** (`InstalarTemplateDaOsService`, mesmo caminho do botão,
+configuração gravada já ligada), salvo se a empresa já tem template da O.S. configurado ou a WABA já tem o nome.
+Logs: `[avaliacao-google]`, `[O.S.] template na conexão`, `[reagendamento]`.
+
+Medido no deploy (04/12): nenhuma empresa tinha o link; ~20 sem `avaliacao_google`, só 7 com `ordem_de_servico`.
