@@ -17,15 +17,8 @@ import {
   Select,
   Typography,
   Tooltip,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Button,
 } from "@material-ui/core";
 import BuildOutlinedIcon from "@material-ui/icons/BuildOutlined";
-import VpnKeyOutlinedIcon from "@material-ui/icons/VpnKeyOutlined";
-import copiarTexto from "../../helpers/copiarTexto";
 import { Formik, Form, Field } from "formik";
 import ButtonWithSpinner from "../ButtonWithSpinner";
 import ConfirmationModal from "../ConfirmationModal";
@@ -333,7 +326,7 @@ export function CompanyForm(props) {
 }
 
 export function CompaniesManagerGrid(props) {
-  const { records, onSelect, buscando, onAlternarPausa, onEntrarComEdicao, onRedefinirSenha } = props;
+  const { records, onSelect, buscando, onAlternarPausa, onEntrarComEdicao } = props;
   const classes = useStyles();
   const { dateToClient } = useDate();
 
@@ -443,16 +436,6 @@ export function CompaniesManagerGrid(props) {
                     </IconButton>
                   </Tooltip>
                 )}
-                {onRedefinirSenha && (
-                  <Tooltip title="Redefinir a senha do admin desta empresa">
-                    <IconButton
-                      onClick={() => onRedefinirSenha(row)}
-                      aria-label={`Redefinir senha de ${row.name || "empresa"}`}
-                    >
-                      <VpnKeyOutlinedIcon />
-                    </IconButton>
-                  </Tooltip>
-                )}
                 {!ehAdmin(row.id) && onAlternarPausa && (
                   <Tooltip
                     title={
@@ -495,22 +478,8 @@ export default function CompaniesManager() {
 
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
   const [empresaParaPausa, setEmpresaParaPausa] = useState(null);
-  // Visita com edição e senha temporária (2026-12-04).
+  // Visita com edição (2026-12-04).
   const [empresaParaEdicao, setEmpresaParaEdicao] = useState(null);
-  const [empresaParaSenha, setEmpresaParaSenha] = useState(null);
-  const [senhaGerada, setSenhaGerada] = useState(null); // { email, senha, nome, empresa }
-
-  const redefinirSenha = async () => {
-    const alvo = empresaParaSenha;
-    setEmpresaParaSenha(null);
-    if (!alvo) return;
-    try {
-      const { data } = await api.post(`/companies/${alvo.id}/reset-password`);
-      setSenhaGerada({ ...data, empresa: alvo.name });
-    } catch (err) {
-      toastError(err);
-    }
-  };
   const [loading, setLoading] = useState(false);
   const [records, setRecords] = useState([]);
   const [busca, setBusca] = useState("");
@@ -698,7 +667,6 @@ export default function CompaniesManager() {
             buscando={busca.trim().length > 0}
             onAlternarPausa={setEmpresaParaPausa}
             onEntrarComEdicao={setEmpresaParaEdicao}
-            onRedefinirSenha={setEmpresaParaSenha}
           />
         </Grid>
       </Grid>
@@ -731,50 +699,6 @@ export default function CompaniesManager() {
         registrada no log com o seu usuário. Dura até 4 horas ou até você clicar em
         Voltar.
       </ConfirmationModal>
-      <ConfirmationModal
-        title={`Redefinir a senha de ${empresaParaSenha?.name || "empresa"}?`}
-        open={Boolean(empresaParaSenha)}
-        onClose={() => setEmpresaParaSenha(null)}
-        onConfirm={redefinirSenha}
-      >
-        O admin desta empresa ganha uma senha temporária, que aparece na próxima
-        tela para você enviar a ele. A senha atual deixa de funcionar, quem estiver
-        logado com esse usuário sai, e no próximo login ele precisa criar uma senha
-        nova.
-      </ConfirmationModal>
-      <Dialog open={Boolean(senhaGerada)} maxWidth="xs" fullWidth disableBackdropClick>
-        <DialogTitle>Senha temporária gerada</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="textSecondary" style={{ marginBottom: 12 }}>
-            Envie ao cliente. Ela aparece só agora — depois de fechar, não dá para ver de
-            novo (gere outra se precisar).
-          </Typography>
-          <Typography variant="body2">
-            Empresa: <strong>{senhaGerada?.empresa}</strong>
-          </Typography>
-          <Typography variant="body2">
-            Login: <strong>{senhaGerada?.email}</strong>
-          </Typography>
-          <Typography variant="h6" style={{ fontFamily: "monospace", margin: "12px 0" }}>
-            {senhaGerada?.senha}
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button
-            onClick={async () => {
-              const ok = await copiarTexto(
-                `Login: ${senhaGerada?.email}\nSenha temporária: ${senhaGerada?.senha}\nNo primeiro acesso você vai criar uma senha nova.`
-              );
-              if (ok !== false) toast.success("Copiado.");
-            }}
-          >
-            Copiar
-          </Button>
-          <Button variant="contained" color="primary" onClick={() => setSenhaGerada(null)}>
-            Fechar
-          </Button>
-        </DialogActions>
-      </Dialog>
       <ConfirmationModal
         title={i18n.t("settings.company.confirmModal.title")}
         open={showConfirmDialog}
