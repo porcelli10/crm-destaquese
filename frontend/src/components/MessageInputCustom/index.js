@@ -20,7 +20,6 @@ import ErrorOutlineIcon from "@material-ui/icons/ErrorOutline";
 import TemplateModal from "../TemplateModal";
 import ScheduleModal from "../ScheduleModal";
 import IconButton from "@material-ui/core/IconButton";
-import Button from "@material-ui/core/Button";
 import MoodIcon from "@material-ui/icons/Mood";
 import SendIcon from "@material-ui/icons/Send";
 import CancelIcon from "@material-ui/icons/Cancel";
@@ -872,27 +871,11 @@ const MessageInputCustom = (props) => {
     travaDoDono &&
     !escolhaLigada &&
     // O participante (2026-12-04) escreve na conversa do dono.
-    !participando;
+    !participando &&
+    // Admin responde direto, sem assumir (2026-12-04).
+    user?.profile !== "admin";
   const statusDoCampo = bloqueadoPorDono ? "bloqueado" : ticketStatus;
 
-  /*
-   * Admin puxa a conversa de outro atendente (2026-12-04). Pelo mesmo
-   * PUT /tickets/:id do Aceitar: o servidor libera admin na
-   * TravaDeDonoDoTicketService, e o socket atualiza o dono na tela.
-   */
-  const podeAssumir = bloqueadoPorDono && user?.profile === "admin";
-  const [assumindo, setAssumindo] = useState(false);
-  const handleAssumir = async () => {
-    if (assumindo) return;
-    setAssumindo(true);
-    try {
-      await api.put(`/tickets/${ticketId}`, { userId: user.id, status: "open" });
-    } catch (err) {
-      toastError(err);
-    } finally {
-      setAssumindo(false);
-    }
-  };
 
   useEffect(() => {
     inputRef.current.focus();
@@ -1258,26 +1241,10 @@ const MessageInputCustom = (props) => {
         <div className={classes.erroDeEnvio} role="status">
           <ErrorOutlineIcon className={classes.erroDeEnvioIcone} />
           <span className={classes.erroDeEnvioTexto}>
-            {podeAssumir
-              ? `Este atendimento está com ${
-                  ticketUser?.name || "outro atendente"
-                }. Para responder, assuma o atendimento.`
-              : `Este atendimento está com ${
-                  ticketUser?.name || "outro atendente"
-                }. Só quem atende pode responder — peça a transferência.`}
+            {`Este atendimento está com ${
+              ticketUser?.name || "outro atendente"
+            }. Só quem atende pode responder — peça a transferência.`}
           </span>
-          {podeAssumir && (
-            <Button
-              size="small"
-              variant="outlined"
-              color="primary"
-              disabled={assumindo}
-              onClick={handleAssumir}
-              style={{ flexShrink: 0, marginLeft: 8 }}
-            >
-              {assumindo ? "Assumindo…" : "Assumir atendimento"}
-            </Button>
-          )}
         </div>
       );
     }

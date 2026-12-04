@@ -27,6 +27,12 @@ describe("TravaDeEnvioNoTicketService", () => {
     ).rejects.toMatchObject({ statusCode: 403 });
   });
 
+  it("admin escreve direto no atendimento de outra pessoa", async () => {
+    await expect(
+      TravaDeEnvioNoTicketService({ id: 1, userId: 5, status: "open" } as any, 2, 9, "admin")
+    ).resolves.toBeUndefined();
+  });
+
   it("empresa com a trava desligada deixa escrever", async () => {
     setting.mockImplementation(async ({ key }: any) =>
       key === "travarAtendimentoDeOutro" ? { value: "disabled" } : null

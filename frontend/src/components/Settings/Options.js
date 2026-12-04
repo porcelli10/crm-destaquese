@@ -1028,7 +1028,7 @@ export default function Options(props) {
         />
         <Opcao
           titulo="Travar o atendimento de outro atendente"
-          descricao="Desligado por padrão. Atendimento que já tem atendente não pode ser puxado por outro atendente e só quem atende consegue responder nele: para os outros, o campo de mensagem fica travado com o nome de quem atende. Admin pode assumir o atendimento (botão no aviso do campo) e transferir para outra pessoa. Desligado, qualquer um pega e responde qualquer atendimento."
+          descricao="Desligado por padrão. Atendimento que já tem atendente não pode ser puxado por outro atendente e só quem atende consegue responder nele: para os outros, o campo de mensagem fica travado com o nome de quem atende. Admin não tem trava: responde, assume, finaliza e transfere qualquer atendimento. Desligado, qualquer um pega e responde qualquer atendimento."
           salvando={loadingTravaDoDono}
           controle={interruptor(travaDoDono, handleChangeTravaDoDono, "Travar o atendimento de outro atendente")}
           termos="puxar dono responder bloquear"

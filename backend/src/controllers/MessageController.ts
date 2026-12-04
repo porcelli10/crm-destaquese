@@ -224,7 +224,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
   // Atendimento de outra pessoa: nada sai (nem /encerrar). Antes de marcar
   // como lido, que também é ação de quem atende.
-  await TravaDeEnvioNoTicketService(ticket, Number(req.user?.id), companyId);
+  await TravaDeEnvioNoTicketService(ticket, Number(req.user?.id), companyId, req.user?.profile);
 
   SetTicketMessagesAsRead(ticket);
 
@@ -737,7 +737,8 @@ export const enviarLocalizacao = async (
   await TravaDeEnvioNoTicketService(
     await ShowTicketService(ticketId, companyId),
     Number(userId),
-    companyId
+    companyId,
+    req.user?.profile
   );
 
   const mensagem = await EnviarLocalizacaoService({

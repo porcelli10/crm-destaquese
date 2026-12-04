@@ -7,9 +7,9 @@ import { travaDoDonoLigada } from "./TravaDeDonoDoTicketService";
 import { ehParticipante } from "./EhParticipanteDoTicket";
 
 /**
- * No atendimento que tem dono, só o DONO escreve pelo painel — nem admin
- * (pedido do Fabio, 2026-12-03: "se o atendimento já está aceito com outro
- * usuário e eu escrevo e envio, a mensagem sai normal"). Irmã da
+ * No atendimento que tem dono, só o DONO escreve pelo painel (pedido do
+ * Fabio, 2026-12-03). Admin escreve direto, sem assumir (2026-12-04, Fabio:
+ * "o admin pode responder direto também"). Irmã da
  * `TravaDeDonoDoTicketService`, que impede puxar o atendimento.
  *
  * - Só `open`/`pending` com `userId` de outra pessoa.
@@ -21,8 +21,10 @@ import { ehParticipante } from "./EhParticipanteDoTicket";
 const TravaDeEnvioNoTicketService = async (
   ticket: Pick<Ticket, "id" | "userId" | "status">,
   usuarioLogadoId: number,
-  companyId: number
+  companyId: number,
+  perfil?: string
 ): Promise<void> => {
+  if (perfil === "admin") return;
   const dono = Number(ticket?.userId) || null;
   if (!dono || dono === Number(usuarioLogadoId)) return;
   if (ticket.status !== "open" && ticket.status !== "pending") return;
