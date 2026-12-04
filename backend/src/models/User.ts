@@ -47,6 +47,14 @@ class User extends Model<User> {
   @Column(DataType.BOOLEAN)
   verTodasConversas: boolean;
 
+  /**
+   * Troca obrigatória da senha no próximo login (2026-12-04): marcada no admin
+   * criado junto com a empresa (senha padrão); sai quando ele troca.
+   */
+  @Default(false)
+  @Column(DataType.BOOLEAN)
+  mustChangePassword: boolean;
+
   /** % de comissão do TÉCNICO sobre a O.S. concluída; nulo = usa o da empresa */
   @Column(DataType.DECIMAL(5, 2))
   technicianCommissionRate: number | null;

@@ -15,6 +15,7 @@ interface SerializedUser {
   allTicket: string;
   verTodasConversas: boolean;
   profilePicUrl: string | null;
+  mustChangePassword: boolean;
 }
 
 export const SerializeUser = async (user: User): Promise<SerializedUser> => {
@@ -31,6 +32,8 @@ export const SerializeUser = async (user: User): Promise<SerializedUser> => {
     verTodasConversas: user.verTodasConversas === true,
     // Sem isto o atendente abre o painel sem a PRÓPRIA foto: a barra superior
     // e o modal de Perfil leem o usuário da sessão, não uma consulta à API.
-    profilePicUrl: user.profilePicUrl
+    profilePicUrl: user.profilePicUrl,
+    // O painel abre o popup de troca de senha (primeiro acesso da empresa).
+    mustChangePassword: user.mustChangePassword === true
   };
 };

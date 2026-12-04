@@ -381,6 +381,10 @@ const useAuth = () => {
     }
   };
 
+  // A troca obrigatória do primeiro acesso deu certo: some o popup.
+  const marcarSenhaTrocada = () =>
+    setUser((atual) => ({ ...atual, mustChangePassword: false }));
+
   const getCurrentUserInfo = async () => {
     try {
       const { data } = await api.get("/auth/me");
@@ -397,6 +401,7 @@ const useAuth = () => {
     handleLogin,
     handleLogout,
     getCurrentUserInfo,
+    marcarSenhaTrocada,
   };
 };
 

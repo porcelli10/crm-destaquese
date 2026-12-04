@@ -14,6 +14,10 @@ userRoutes.get("/users/list", isAuth, UserController.list);
 
 userRoutes.post("/users", isAuth, UserController.store);
 
+// A pessoa troca a PRÓPRIA senha (popup do primeiro acesso). Antes de
+// "/users/:userId" por leitura; o id vem do token, nunca da URL.
+userRoutes.post("/users/me/password", isAuth, UserController.trocarMinhaSenha);
+
 // Foto do atendente. Antes de "/users/:userId" não é necessário (o caminho tem
 // um segmento a mais e o método difere), mas fica junto por leitura.
 //

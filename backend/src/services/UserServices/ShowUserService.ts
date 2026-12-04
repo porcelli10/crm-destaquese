@@ -29,7 +29,10 @@ const ShowUserService = async (
       "voipPhone",
       "allTicket",
       "verTodasConversas",
-      "profilePicUrl"
+      "profilePicUrl",
+      // O refresh do token devolve este usuário cru: sem a coluna, quem
+      // recarrega a página antes de trocar a senha escaparia do popup.
+      "mustChangePassword"
     ],
     include: [
       { model: Queue, as: "queues", attributes: ["id", "name", "color"] },

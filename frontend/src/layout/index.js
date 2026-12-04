@@ -26,6 +26,7 @@ import Wordmark from "../components/Wordmark";
 import NotificationsPopOver from "../components/NotificationsPopOver";
 import NotificationsVolume from "../components/NotificationsVolume";
 import TicketAssignedAlert from "../components/TicketAssignedAlert";
+import TrocaDeSenhaObrigatoria from "../components/TrocaDeSenhaObrigatoria";
 import ComunicadosDoSistema from "../components/SystemAnnouncement";
 import VisitaBanner from "../components/VisitaBanner";
 import UserModal from "../components/UserModal";
@@ -635,6 +636,8 @@ const LoggedInLayout = ({ children, themeToggle }) => {
           desmontado a cada troca de tela, junto do Suspense. */}
       {user.id && <TicketAssignedAlert volume={volume} />}
       {user.id && <ComunicadosDoSistema />}
+      {/* Primeiro acesso da empresa: troca obrigatória da senha padrão. */}
+      {user.id && <TrocaDeSenhaObrigatoria />}
 
       <main className={classes.content}>
         <div className={classes.appBarSpacer} />

@@ -7,6 +7,7 @@ import AppError from "../errors/AppError";
 import CreateUserService from "../services/UserServices/CreateUserService";
 import ListUsersService from "../services/UserServices/ListUsersService";
 import UpdateUserService from "../services/UserServices/UpdateUserService";
+import TrocarMinhaSenhaService from "../services/UserServices/TrocarMinhaSenhaService";
 import ShowUserService from "../services/UserServices/ShowUserService";
 import DeleteUserService from "../services/UserServices/DeleteUserService";
 import SimpleListService from "../services/UserServices/SimpleListService";
@@ -284,4 +285,11 @@ export const removeAvatar = async (
   await avisarDaFoto(userId, +companyId);
 
   return res.status(200).json({ profilePicUrl: null });
+};
+
+/** `POST /users/me/password` — troca a própria senha (popup do primeiro acesso). */
+export const trocarMinhaSenha = async (req: Request, res: Response): Promise<Response> => {
+  const { novaSenha, senhaAtual } = req.body || {};
+  await TrocarMinhaSenhaService({ userId: req.user.id, novaSenha, senhaAtual });
+  return res.status(200).json({ ok: true });
 };

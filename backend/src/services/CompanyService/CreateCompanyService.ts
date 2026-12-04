@@ -84,7 +84,9 @@ const CreateCompanyService = async (
     password: password,
     passwordHash,
     profile: "admin",
-    companyId: company.id
+    companyId: company.id,
+    // Senha padrão passada ao cliente: o primeiro login pede a troca.
+    mustChangePassword: true
   });
 
   await Setting.findOrCreate({
