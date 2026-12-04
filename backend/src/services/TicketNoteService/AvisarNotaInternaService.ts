@@ -4,6 +4,7 @@ import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
 import AvisarNoPainelService from "../TicketServices/AvisarNoPainelService";
+import EmitTicketUpdate from "../TicketServices/EmitTicketUpdate";
 import { idsDosParticipantes } from "../TicketServices/EhParticipanteDoTicket";
 import {
   CHAVE_NOTA_INTERNA,
@@ -56,6 +57,20 @@ const AvisarNotaInternaService = async (
     const participantes = await idsDosParticipantes(ticket.id);
     const userIds = destinatariosDaNota(ticket.userId, participantes, autorId);
     if (!userIds.length) return;
+
+    /*
+     * A nota acende o badge de não lida do atendimento (2026-12-04, Fabio),
+     * como uma mensagem do cliente: quem vê a lista sabe que há algo para ler.
+     * Abrir a conversa zera, como sempre. Só quando há alguém além do autor
+     * para avisar — nota para si mesmo não vira pendência. `silent`: o card
+     * não pula de posição na lista por causa de uma nota.
+     */
+    await Ticket.increment("unreadMessages", {
+      by: 1,
+      where: { id: ticket.id, companyId },
+      silent: true
+    });
+    await EmitTicketUpdate(ticket.id, companyId);
 
     await AvisarNoPainelService({
       ticketId: ticket.id,
