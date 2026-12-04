@@ -17,6 +17,7 @@ import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import ConfirmationModal from "../ConfirmationModal";
+import { interesseDoResumo, resumoTemAnalise } from "../../helpers/interesseDoResumo";
 
 const useStyles = makeStyles(theme => ({
   texto: {
@@ -52,7 +53,28 @@ const useStyles = makeStyles(theme => ({
     alignItems: "center",
     justifyContent: "space-between",
   },
+  selo: {
+    display: "flex",
+    alignItems: "baseline",
+    gap: 8,
+    padding: "6px 10px",
+    borderRadius: 6,
+    margin: "6px 0 8px",
+    fontSize: 13,
+    color: "#1A1A1A",
+  },
+  seloNivel: {
+    fontWeight: 700,
+    whiteSpace: "nowrap",
+  },
 }));
+
+// Fundo claro fixo com tinta fixa: legível nos dois modos (regra das telas).
+const COR_DO_INTERESSE = {
+  alto: { background: "#D7F5DD", borda: "#2E7D32" },
+  medio: { background: "#FFF1CC", borda: "#B26A00" },
+  baixo: { background: "#FFDCDC", borda: "#C62828" },
+};
 
 const ROTULO_DO_TIPO = {
   gerado: "Gerado",
@@ -79,8 +101,9 @@ const descricao = r =>
   (r.messagesUntil ? ` até ${dataHora(r.messagesUntil)}` : "");
 
 /**
- * Resumo da conversa por IA, na gaveta "Dados do contato".
- * O primeiro da lista é o atual; os outros são o histórico.
+ * Resumo e análise da conversa por IA — na gaveta "Dados do contato" e no
+ * Detalhes do card do Kanban (2026-12-04), o mesmo componente e o mesmo
+ * histórico. O primeiro da lista é o atual; os outros são o histórico.
  */
 const ContactAiSummary = ({ contactId, ticketId }) => {
   const classes = useStyles();
@@ -121,18 +144,34 @@ const ContactAiSummary = ({ contactId, ticketId }) => {
     }
   };
 
-  const gerar = async modo => {
-    setGerando(modo);
+  const gerar = async (modo, botao = modo) => {
+    setGerando(botao);
     try {
       const { data } = await api.post(`/contacts/${contactId}/summaries`, { modo, ticketId });
       setResumos(atual => [data.resumo, ...atual]);
       avisarCortadas(data.cortadas);
       toast.success(modo === "atualizar" ? "Resumo atualizado." : "Resumo gerado.");
     } catch (err) {
-      toastError(err);
+      // "Pedir novo resumo" sem mensagem nova: o resumo atual já cobre tudo.
+      const msg = err?.response?.data?.error || err?.response?.data?.message || "";
+      if (modo === "atualizar" && /nenhuma mensagem nova/i.test(msg)) {
+        toast.info("Nenhuma mensagem nova desde o último resumo — ele já está em dia.");
+      } else {
+        toastError(err);
+      }
     } finally {
       setGerando(null);
     }
+  };
+
+  /*
+   * Um botão só ("Pedir novo resumo"): lê só as mensagens novas (mais barato).
+   * Resumo anterior a 2026-12-04 não tem a análise — aí relê do zero, senão a
+   * análise sairia da leitura de um resumo, não da conversa.
+   */
+  const pedirNovo = () => {
+    const atualTexto = resumos[0]?.summary;
+    gerar(atualTexto && resumoTemAnalise(atualTexto) ? "atualizar" : "novo", "pedir");
   };
 
   const regravar = async resumo => {
@@ -245,6 +284,7 @@ const ContactAiSummary = ({ contactId, ticketId }) => {
 
   const atual = resumos[0];
   const historico = resumos.slice(1);
+  const interesse = atual && editando?.id !== atual.id ? interesseDoResumo(atual.summary) : null;
 
   return (
     <div>
@@ -256,13 +296,27 @@ const ContactAiSummary = ({ contactId, ticketId }) => {
             <Typography className={classes.meta}>{descricao(atual)}</Typography>
             {renderAcoesDoItem(atual)}
           </div>
+          {interesse && (
+            <div
+              className={classes.selo}
+              style={{
+                background: COR_DO_INTERESSE[interesse.nivel].background,
+                borderLeft: `3px solid ${COR_DO_INTERESSE[interesse.nivel].borda}`,
+              }}
+            >
+              <span className={classes.seloNivel}>Interesse {interesse.rotulo}</span>
+              {interesse.motivo && <span>{interesse.motivo}</span>}
+            </div>
+          )}
           {renderTexto(atual)}
-          <Typography className={classes.aviso}>Gerado por IA — confira antes de usar.</Typography>
+          <Typography className={classes.aviso}>
+            Gerado por IA — a análise é uma leitura da conversa; confira antes de usar.
+          </Typography>
         </>
       ) : (
         <Typography className={classes.meta}>
           Nenhum resumo ainda. A IA lê a conversa deste contato e escreve o que ele quer, o que já foi
-          combinado e o próximo passo.
+          combinado, os pontos positivos e de atenção, o interesse dele e o próximo passo.
         </Typography>
       )}
 
@@ -273,33 +327,20 @@ const ContactAiSummary = ({ contactId, ticketId }) => {
       )}
 
       <div className={classes.acoes}>
-        {atual ? (
-          <Tooltip title="Lê só as mensagens novas desde o último resumo e salva uma nova versão">
-            <span>
-              <Button
-                size="small"
-                variant="contained"
-                color="primary"
-                disabled={ocupado || !disponivel}
-                onClick={() => gerar("atualizar")}
-                startIcon={gerando === "atualizar" ? <CircularProgress size={14} /> : null}
-              >
-                Atualizar resumo
-              </Button>
-            </span>
-          </Tooltip>
-        ) : (
-          <Button
-            size="small"
-            variant="contained"
-            color="primary"
-            disabled={ocupado || !disponivel}
-            onClick={() => gerar("novo")}
-            startIcon={gerando === "novo" ? <CircularProgress size={14} /> : null}
-          >
-            Gerar resumo
-          </Button>
-        )}
+        <Tooltip title="A IA lê a conversa (só o que chegou desde o último resumo) e salva uma nova versão com a análise">
+          <span>
+            <Button
+              size="small"
+              variant="contained"
+              color="primary"
+              disabled={ocupado || !disponivel}
+              onClick={pedirNovo}
+              startIcon={gerando === "pedir" ? <CircularProgress size={14} /> : null}
+            >
+              {atual ? "Pedir novo resumo" : "Gerar resumo"}
+            </Button>
+          </span>
+        </Tooltip>
         {atual && (
           <Tooltip title="Relê a conversa inteira e salva um resumo novo, do zero">
             <span>

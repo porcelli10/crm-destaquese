@@ -165,7 +165,7 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 						</Paper>
 						<Paper square variant="outlined" className={classes.contactDetails}>
 							<Typography variant="subtitle1" style={{marginBottom: 6}}>
-								Resumo da conversa (IA)
+								Resumo e análise da conversa (IA)
 							</Typography>
 							<ContactAiSummary contactId={contact.id} ticketId={ticket?.id} />
 						</Paper>

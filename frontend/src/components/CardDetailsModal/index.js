@@ -47,6 +47,7 @@ import { CANAIS_DA_VENDA, salvarCanalDaVenda } from "../SaleChannelDialog";
 import TicketNotes from "../TicketNotes";
 import { frase as fraseDoEvento } from "../TicketEventMarker";
 import TicketTasks from "../TicketTasks";
+import ContactAiSummary from "../ContactAiSummary";
 import HistoricoDeValor from "../HistoricoDeValor";
 import ModoDoValor, { MODO_NOVA, MODO_CORRIGIR } from "../ModoDoValor";
 import LigarAgoraButton from "../LigarAgoraButton";
@@ -1238,6 +1239,14 @@ const CardDetailsModal = ({
                 Adicionar
               </Button>
             </Secao>
+
+            {/* Resumo e análise por IA (2026-12-04): é aqui, no Detalhes, que o cliente
+                procura o resumo — o mesmo bloco da gaveta da conversa, mesmo histórico. */}
+            {(t.contactId || t.contact?.id) && (
+              <Secao titulo="Resumo e análise da conversa (IA)">
+                <ContactAiSummary contactId={t.contactId || t.contact?.id} ticketId={ticketId} />
+              </Secao>
+            )}
 
             <Secao titulo="Atividade">
               <div className={classes.dupla}>
