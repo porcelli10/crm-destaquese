@@ -33,7 +33,7 @@ const TrocaDeSenhaObrigatoria = () => {
   const pode = senha.trim().length >= MINIMO && senha === confirmacao && !salvando;
 
   const salvar = async (e) => {
-    e?.preventDefault();
+    if (e) e.preventDefault();
     if (!pode) return;
     setSalvando(true);
     try {
