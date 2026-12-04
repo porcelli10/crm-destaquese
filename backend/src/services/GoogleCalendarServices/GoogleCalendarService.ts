@@ -251,33 +251,146 @@ export const EscolherAgendaService = async (
 export interface EmpresaComAgenda {
   companyId: number;
   companyName: string;
+  conectada: boolean;
   email: string | null;
   calendarId: string | null;
   calendarNome: string | null;
   podeMarcarCompromisso: boolean;
 }
 
+/**
+ * TODAS as empresas ativas, conectadas ou não (2026-12-04). Só as conectadas
+ * deixavam de fora 53 das 85: a conta Google é a mesma para quase todas, e o
+ * super-admin precisa poder dar agenda a quem nunca conectou nada — a conexão
+ * é criada na escolha (`AdminEscolherAgendaService`). Empresa pausada só
+ * aparece se já tiver conexão.
+ */
 export const ListarEmpresasComAgendaService = async (): Promise<
   EmpresaComAgenda[]
 > => {
-  const credenciais = await GoogleCredential.findAll({
-    // `order: [[Company, ...]]` falha com "Unable to find a valid association
-    // for model 'Company'": a associação tem alias (`company`), e o order
-    // precisa dele.
-    include: [{ model: Company, as: "company", attributes: ["id", "name"] }],
-    order: [[{ model: Company, as: "company" }, "name", "ASC"]]
-  });
+  const [credenciais, ativas] = await Promise.all([
+    GoogleCredential.findAll({
+      // Com alias: `[[Company, ...]]` sem ele falha com "Unable to find a
+      // valid association for model 'Company'".
+      include: [{ model: Company, as: "company", attributes: ["id", "name"] }]
+    }),
+    Company.findAll({
+      where: { status: true },
+      attributes: ["id", "name"]
+    })
+  ]);
 
   await preencherNomesQueFaltam(credenciais);
 
-  return credenciais.map(c => ({
-    companyId: c.companyId,
-    companyName: c.company?.name || `Empresa ${c.companyId}`,
-    email: c.googleEmail || null,
-    calendarId: c.calendarId || null,
-    calendarNome: c.calendarName || null,
-    podeMarcarCompromisso: temEscopoDeEscrita(c.scopes)
-  }));
+  const porEmpresa = new Map(credenciais.map(c => [c.companyId, c]));
+  const nomes = new Map<number, string>();
+  ativas.forEach(c => nomes.set(c.id, c.name));
+  credenciais.forEach(c => {
+    if (!nomes.has(c.companyId)) {
+      nomes.set(c.companyId, c.company?.name || `Empresa ${c.companyId}`);
+    }
+  });
+
+  return [...nomes.entries()]
+    .map(([companyId, companyName]) => {
+      const c = porEmpresa.get(companyId);
+      return {
+        companyId,
+        companyName: companyName || `Empresa ${companyId}`,
+        conectada: Boolean(c),
+        email: c?.googleEmail || null,
+        calendarId: c?.calendarId || null,
+        calendarNome: c?.calendarName || null,
+        podeMarcarCompromisso: Boolean(c && temEscopoDeEscrita(c.scopes))
+      };
+    })
+    .sort((a, b) => a.companyName.localeCompare(b.companyName, "pt-BR"));
+};
+
+/**
+ * A conta compartilhada: a que mais empresas usam (hoje destaqueseapi, 31 de
+ * 32), preferindo uma conexão com escrita e a mais recente. É dela que sai a
+ * autorização da empresa que nunca conectou.
+ */
+const credencialDeReferencia = async (): Promise<GoogleCredential | null> => {
+  const todas = await GoogleCredential.findAll();
+  if (todas.length === 0) return null;
+
+  const uso = new Map<string, number>();
+  todas.forEach(c => {
+    if (c.googleEmail) uso.set(c.googleEmail, (uso.get(c.googleEmail) || 0) + 1);
+  });
+
+  return (
+    [...todas]
+      .filter(c => c.refreshToken)
+      .sort(
+        (a, b) =>
+          (uso.get(b.googleEmail) || 0) - (uso.get(a.googleEmail) || 0) ||
+          Number(temEscopoDeEscrita(b.scopes)) -
+            Number(temEscopoDeEscrita(a.scopes)) ||
+          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+      )[0] || null
+  );
+};
+
+const exigirReferencia = async (): Promise<GoogleCredential> => {
+  const referencia = await credencialDeReferencia();
+  if (!referencia) {
+    throw new AppError(
+      "Nenhuma conta Google conectada ainda. Conecte a agenda em alguma empresa primeiro.",
+      400
+    );
+  }
+  return referencia;
+};
+
+/** Agendas que a empresa pode usar: as da conta dela, ou as da compartilhada. */
+export const AdminListarAgendasService = async (
+  companyId: number
+): Promise<GoogleCalendarInfo[]> => {
+  const propria = await GoogleCredential.findOne({ where: { companyId } });
+  const credential = propria || (await exigirReferencia());
+  const accessToken = await tokenValido(credential);
+  return listarAgendas(accessToken);
+};
+
+/**
+ * Escolhe a agenda da empresa; sem conexão, cria uma com a autorização da
+ * conta compartilhada. Copiar o refresh token é seguro: desconectar uma
+ * empresa só apaga a linha dela (`DesconectarGoogleCalendarService`), não
+ * revoga nada no Google.
+ */
+export const AdminEscolherAgendaService = async (
+  companyId: number,
+  calendarId: string
+): Promise<GoogleCalendarStatus> => {
+  const empresa = await Company.findByPk(companyId, { attributes: ["id"] });
+  if (!empresa) {
+    throw new AppError("Empresa não encontrada.", 404);
+  }
+
+  const propria = await GoogleCredential.findOne({ where: { companyId } });
+  if (!propria) {
+    const referencia = await exigirReferencia();
+    await GoogleCredential.create({
+      companyId,
+      googleEmail: referencia.googleEmail,
+      refreshToken: referencia.refreshToken,
+      scopes: referencia.scopes,
+      calendarId: "primary"
+    });
+  }
+
+  try {
+    return await EscolherAgendaService(companyId, calendarId);
+  } catch (err) {
+    // A conexão nova sem agenda escolhida não pode ficar para trás.
+    if (!propria) {
+      await GoogleCredential.destroy({ where: { companyId } });
+    }
+    throw err;
+  }
 };
 
 /**

@@ -12,6 +12,8 @@ import {
   EscolherAgendaService,
   ListarAgendasService,
   ListarEmpresasComAgendaService,
+  AdminListarAgendasService,
+  AdminEscolherAgendaService,
   ListarEventosService,
   StatusGoogleCalendarService,
   UrlDeAutorizacaoService,
@@ -195,7 +197,7 @@ export const adminCalendars = async (
 
   return res
     .status(200)
-    .json({ calendars: await ListarAgendasService(companyId) });
+    .json({ calendars: await AdminListarAgendasService(companyId) });
 };
 
 export const adminChooseCalendar = async (
@@ -212,7 +214,7 @@ export const adminChooseCalendar = async (
 
   return res
     .status(200)
-    .json(await EscolherAgendaService(companyId, calendarId));
+    .json(await AdminEscolherAgendaService(companyId, calendarId));
 };
 
 export const remove = async (

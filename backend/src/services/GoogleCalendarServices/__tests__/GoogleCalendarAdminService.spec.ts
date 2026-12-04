@@ -18,12 +18,17 @@ jest.mock("../../../config/auth", () => ({
 
 jest.mock("../../../models/GoogleCredential", () => ({
   __esModule: true,
-  default: { findOne: jest.fn(), findAll: jest.fn() }
+  default: {
+    findOne: jest.fn(),
+    findAll: jest.fn(),
+    create: jest.fn(),
+    destroy: jest.fn()
+  }
 }));
 
 jest.mock("../../../models/Company", () => ({
   __esModule: true,
-  default: {}
+  default: { findAll: jest.fn(async () => []), findByPk: jest.fn() }
 }));
 
 jest.mock("../googleCalendarApi", () => ({
@@ -38,7 +43,10 @@ jest.mock("../tokenDoGoogle", () => ({
 }));
 
 import GoogleCredential from "../../../models/GoogleCredential";
+import Company from "../../../models/Company";
 import {
+  AdminEscolherAgendaService,
+  AdminListarAgendasService,
   EscolherAgendaService,
   ListarEmpresasComAgendaService
 } from "../GoogleCalendarService";
@@ -70,7 +78,10 @@ const AGENDAS = [
   }
 ];
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mock(Company.findAll).mockResolvedValue([]);
+});
 
 describe("ListarEmpresasComAgendaService", () => {
   it("mapeia cada empresa com a agenda que ela usa hoje", async () => {
@@ -95,23 +106,26 @@ describe("ListarEmpresasComAgendaService", () => {
 
     const empresas = await ListarEmpresasComAgendaService();
 
+    // Ordenadas pelo nome da empresa.
     expect(empresas).toEqual([
-      {
-        companyId: 21,
-        companyName: "Richardson - Ritech",
-        email: "destaqueseapi@gmail.com",
-        calendarId: "varejo@group.calendar.google.com",
-        calendarNome: "Richardson - Ritech",
-        podeMarcarCompromisso: true
-      },
       {
         companyId: 9,
         companyName: "Igor - IBTECH",
+        conectada: true,
         email: "destaqueseapi@gmail.com",
         calendarId: "primary",
         calendarNome: null,
         // Sem o escopo de escrita: lê, mas não marca.
         podeMarcarCompromisso: false
+      },
+      {
+        companyId: 21,
+        companyName: "Richardson - Ritech",
+        conectada: true,
+        email: "destaqueseapi@gmail.com",
+        calendarId: "varejo@group.calendar.google.com",
+        calendarNome: "Richardson - Ritech",
+        podeMarcarCompromisso: true
       }
     ]);
   });
@@ -177,10 +191,11 @@ describe("ListarEmpresasComAgendaService — nome que faltava", () => {
     expect(semNomeB.update).toHaveBeenCalledWith({ calendarName: "destaqueseapi" });
     // Agenda que a conta não enxerga mais: nada é inventado.
     expect(removida.update).not.toHaveBeenCalled();
+    // Ordenadas pelo nome: Igor, Jacell, Richardson.
     expect(empresas.map(e => e.calendarNome)).toEqual([
-      "Richardson - Ritech",
       "destaqueseapi",
-      null
+      null,
+      "Richardson - Ritech"
     ]);
   });
 
@@ -202,6 +217,89 @@ describe("ListarEmpresasComAgendaService — nome que faltava", () => {
 
     expect(empresa.calendarNome).toBeNull();
     expect(empresa.calendarId).toBe("varejo@group.calendar.google.com");
+  });
+});
+
+describe("Empresas sem conexão", () => {
+  const referencia: any = {
+    companyId: 21,
+    googleEmail: "destaqueseapi@gmail.com",
+    refreshToken: "refresh-compartilhado",
+    scopes: COM_ESCRITA,
+    updatedAt: new Date("2026-12-01"),
+    calendarId: "varejo@group.calendar.google.com",
+    calendarName: "Richardson - Ritech",
+    company: { id: 21, name: "Richardson - Ritech" }
+  };
+
+  it("lista toda empresa ativa, marcando quem não conectou", async () => {
+    mock(GoogleCredential.findAll).mockResolvedValue([referencia]);
+    mock(Company.findAll).mockResolvedValue([
+      { id: 21, name: "Richardson - Ritech" },
+      { id: 40, name: "Ana - Nova Loja" }
+    ]);
+
+    const empresas = await ListarEmpresasComAgendaService();
+
+    expect(empresas.map(e => [e.companyName, e.conectada])).toEqual([
+      ["Ana - Nova Loja", false],
+      ["Richardson - Ritech", true]
+    ]);
+    expect(empresas[0].calendarId).toBeNull();
+  });
+
+  it("sem conexão própria, lista as agendas da conta compartilhada", async () => {
+    mock(GoogleCredential.findOne).mockResolvedValue(null);
+    mock(GoogleCredential.findAll).mockResolvedValue([referencia]);
+    mock(listarAgendas).mockResolvedValue(AGENDAS);
+
+    const agendas = await AdminListarAgendasService(40);
+
+    expect(agendas).toBe(AGENDAS);
+  });
+
+  it("escolher cria a conexão com a autorização compartilhada", async () => {
+    const criada: any = { companyId: 40, calendarId: "primary" };
+    criada.update = jest.fn(async (campos: any) => Object.assign(criada, campos));
+    mock(Company.findByPk).mockResolvedValue({ id: 40 });
+    mock(GoogleCredential.findOne)
+      .mockResolvedValueOnce(null) // a própria, antes de criar
+      .mockResolvedValue(criada); // dentro do EscolherAgendaService e do status
+    mock(GoogleCredential.findAll).mockResolvedValue([referencia]);
+    mock(listarAgendas).mockResolvedValue(AGENDAS);
+
+    await AdminEscolherAgendaService(40, "varejo@group.calendar.google.com");
+
+    expect(GoogleCredential.create).toHaveBeenCalledWith({
+      companyId: 40,
+      googleEmail: "destaqueseapi@gmail.com",
+      refreshToken: "refresh-compartilhado",
+      scopes: COM_ESCRITA,
+      calendarId: "primary"
+    });
+    expect(criada.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        calendarId: "varejo@group.calendar.google.com",
+        calendarName: "Richardson - Ritech"
+      })
+    );
+  });
+
+  it("agenda inválida desfaz a conexão recém-criada", async () => {
+    const criada: any = { companyId: 40, update: jest.fn() };
+    mock(Company.findByPk).mockResolvedValue({ id: 40 });
+    mock(GoogleCredential.findOne)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(criada);
+    mock(GoogleCredential.findAll).mockResolvedValue([referencia]);
+    mock(listarAgendas).mockResolvedValue(AGENDAS);
+
+    const erro = await AdminEscolherAgendaService(40, "nao-existe").catch(e => e);
+
+    expect(erro.statusCode).toBe(400);
+    expect(GoogleCredential.destroy).toHaveBeenCalledWith({
+      where: { companyId: 40 }
+    });
   });
 });
 

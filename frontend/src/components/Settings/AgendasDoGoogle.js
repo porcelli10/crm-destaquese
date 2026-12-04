@@ -10,6 +10,8 @@ import TableRow from "@material-ui/core/TableRow";
 import TextField from "@material-ui/core/TextField";
 import Typography from "@material-ui/core/Typography";
 import InputAdornment from "@material-ui/core/InputAdornment";
+import FormControlLabel from "@material-ui/core/FormControlLabel";
+import Switch from "@material-ui/core/Switch";
 import SearchIcon from "@material-ui/icons/Search";
 import Autocomplete from "@material-ui/lab/Autocomplete";
 import { makeStyles } from "@material-ui/core/styles";
@@ -51,6 +53,12 @@ const useStyles = makeStyles((theme) => ({
     color: theme.palette.text.secondary,
     maxWidth: 640,
   },
+  filtros: {
+    display: "flex",
+    alignItems: "center",
+    gap: theme.spacing(2),
+    flexWrap: "wrap",
+  },
   busca: {
     width: 300,
     [theme.breakpoints.down("xs")]: { width: "100%" },
@@ -70,6 +78,10 @@ const useStyles = makeStyles((theme) => ({
     fontSize: "0.8rem",
     color: theme.palette.tintaSuave,
   },
+  semConexao: {
+    fontStyle: "italic",
+    color: theme.palette.tintaFraca || theme.palette.tintaSuave,
+  },
   vazio: {
     padding: theme.spacing(3),
     textAlign: "center",
@@ -88,6 +100,7 @@ const AgendasDoGoogle = () => {
   const [empresas, setEmpresas] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [busca, setBusca] = useState("");
+  const [soSemAgenda, setSoSemAgenda] = useState(false);
 
   // Agendas por empresa, buscadas só quando o seletor daquela empresa abre:
   // cada lista custa uma ida ao Google.
@@ -113,13 +126,14 @@ const AgendasDoGoogle = () => {
 
   const filtradas = useMemo(() => {
     const termo = semAcento(busca.trim());
-    if (!termo) return empresas;
-    return empresas.filter((e) =>
+    const base = soSemAgenda ? empresas.filter((e) => !e.conectada) : empresas;
+    if (!termo) return base;
+    return base.filter((e) =>
       semAcento(
         `${e.companyName || ""} ${e.calendarNome || ""} ${e.email || ""}`
       ).includes(termo)
     );
-  }, [empresas, busca]);
+  }, [empresas, busca, soSemAgenda]);
 
   const carregarAgendas = async (companyId) => {
     if (agendasPorEmpresa[companyId]) return;
@@ -143,14 +157,20 @@ const AgendasDoGoogle = () => {
     if (!agenda?.id || agenda.id === empresa.calendarId) return;
     setSalvando(empresa.companyId);
     try {
-      await api.put(
+      const { data: status } = await api.put(
         `/google-calendar/admin/companies/${empresa.companyId}/calendar`,
         { calendarId: agenda.id }
       );
       setEmpresas((atual) =>
         atual.map((e) =>
           e.companyId === empresa.companyId
-            ? { ...e, calendarId: agenda.id, calendarNome: agenda.nome }
+            ? {
+                ...e,
+                conectada: true,
+                email: status?.email || e.email,
+                calendarId: agenda.id,
+                calendarNome: agenda.nome,
+              }
             : e
         )
       );
@@ -182,8 +202,21 @@ const AgendasDoGoogle = () => {
         <Typography className={classes.explicacao}>
           A conta Google é compartilhada entre os clientes. Escolha aqui qual
           agenda cada empresa usa — a aba Agendamentos de cada uma mostra só a
-          agenda dela.
+          agenda dela. Empresa sem agenda ainda passa a usar a conta
+          compartilhada assim que você escolher.
         </Typography>
+        <div className={classes.filtros}>
+        <FormControlLabel
+          control={
+            <Switch
+              size="small"
+              color="primary"
+              checked={soSemAgenda}
+              onChange={(e) => setSoSemAgenda(e.target.checked)}
+            />
+          }
+          label={`Só sem agenda (${empresas.filter((e) => !e.conectada).length})`}
+        />
         <TextField
           className={classes.busca}
           variant="outlined"
@@ -200,6 +233,7 @@ const AgendasDoGoogle = () => {
           }}
           inputProps={{ "aria-label": "Buscar empresa" }}
         />
+        </div>
       </div>
 
       <Table size="small" className={classes.tabela}>
@@ -217,8 +251,10 @@ const AgendasDoGoogle = () => {
             <TableRow>
               <TableCell colSpan={3} className={classes.vazio}>
                 {empresas.length === 0
-                  ? "Nenhuma empresa conectou a agenda do Google ainda. A empresa conecta a conta na tela de Agendamentos; aqui você escolhe qual agenda ela usa."
-                  : `Nenhuma empresa encontrada para "${busca}".`}
+                  ? "Nenhuma empresa encontrada."
+                  : busca
+                  ? `Nenhuma empresa encontrada para "${busca}".`
+                  : "Todas as empresas já têm agenda."}
               </TableCell>
             </TableRow>
           ) : (
@@ -231,7 +267,11 @@ const AgendasDoGoogle = () => {
                   className={`${classes.celula} ${classes.email}`}
                   title={empresa.email || ""}
                 >
-                  {empresa.email || "—"}
+                  {empresa.conectada ? (
+                    empresa.email || "—"
+                  ) : (
+                    <span className={classes.semConexao}>sem agenda ainda</span>
+                  )}
                 </TableCell>
                 <TableCell>
                   <Autocomplete
