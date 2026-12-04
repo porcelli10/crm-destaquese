@@ -38,6 +38,7 @@ type CompanyData = {
   email?: string;
   status?: boolean;
   planId?: number;
+  googleReviewUrl?: string | null;
   campaignsEnabled?: boolean;
   dueDate?: string;
   recurrence?: string;

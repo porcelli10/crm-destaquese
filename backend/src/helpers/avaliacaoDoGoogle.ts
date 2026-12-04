@@ -22,6 +22,8 @@
  */
 
 /** O maior link real medido em produção tem ~150 caracteres. */
+import AppError from "../errors/AppError";
+
 const TAMANHO_MAXIMO = 500;
 
 /** Esquemas que executam código em vez de navegar. */
@@ -70,3 +72,15 @@ export const deveMostrarAvaliacao = (roleta: {
 }): boolean =>
   Boolean(roleta.googleReviewEnabled) &&
   Boolean(normalizarUrlDeAvaliacao(roleta.googleReviewUrl));
+
+/**
+ * O link do cadastro da empresa: `undefined` = não mexe no gravado; vazio =
+ * apaga; link inválido = erro com a frase.
+ */
+export const linkDeAvaliacaoDoCadastro = (valor: unknown): string | null | undefined => {
+  if (valor === undefined) return undefined;
+  if (valor === null || String(valor).trim() === "") return null;
+  const url = normalizarUrlDeAvaliacao(String(valor));
+  if (!url) throw new AppError("Link de avaliação do Google inválido.", 400);
+  return url;
+};

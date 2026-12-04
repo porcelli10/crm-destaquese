@@ -7,6 +7,9 @@ import {
   esquecerSituacaoDaEmpresa,
   podeSerPausada
 } from "../../helpers/empresaPausada";
+import { linkDeAvaliacaoDoCadastro as linkDeAvaliacao } from "../../helpers/avaliacaoDoGoogle";
+import { instalarAvaliacaoGoogleSemEsperar } from "../MessageFunnelServices/InstalarAvaliacaoGoogleService";
+
 
 interface CompanyData {
   name: string;
@@ -18,6 +21,7 @@ interface CompanyData {
   campaignsEnabled?: boolean;
   dueDate?: string;
   recurrence?: string;
+  googleReviewUrl?: string | null;
 }
 
 const UpdateCompanyService = async (
@@ -45,7 +49,14 @@ const UpdateCompanyService = async (
 
   const pausouAgora = status === false && company.status !== false;
 
+  const googleReviewUrl = linkDeAvaliacao(companyData.googleReviewUrl);
+  const linkMudou =
+    googleReviewUrl !== undefined &&
+    googleReviewUrl !== null &&
+    googleReviewUrl !== company.googleReviewUrl;
+
   await company.update({
+    ...(googleReviewUrl !== undefined ? { googleReviewUrl } : {}),
     name,
     phone,
     email,
@@ -56,6 +67,10 @@ const UpdateCompanyService = async (
   });
 
   if (status !== undefined) esquecerSituacaoDaEmpresa(company.id);
+
+  // Link novo: cria o `avaliacao_google` nas conexões oficiais que não têm.
+  // Sem esperar — a Meta leva segundos, e o salvar não pode esperar por isso.
+  if (linkMudou) instalarAvaliacaoGoogleSemEsperar(company.id);
 
   // Quem está com o painel aberto é derrubado na hora: o aviso leva a tela ao
   // login, e o socket da empresa é desconectado (sem isso as mensagens novas

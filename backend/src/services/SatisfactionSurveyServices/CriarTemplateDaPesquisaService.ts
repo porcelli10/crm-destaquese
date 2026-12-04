@@ -13,6 +13,7 @@ import {
   nomeDaLojaValido
 } from "../../helpers/pesquisaPorColuna";
 import { logger } from "../../utils/logger";
+import { linkGoogleDaEmpresa } from "../MessageFunnelServices/templateAvaliacaoGoogle";
 
 export type TipoDoTemplate = "pesquisa" | "pedido";
 
@@ -70,9 +71,15 @@ const CriarTemplateDaPesquisaService = async ({
 
   let link: string | null = null;
   if (tipo === "pedido") {
-    link = normalizarUrlDeAvaliacao(googleUrl);
+    // Sem link no pedido, vale o do cadastro da empresa (2026-12-04).
+    link =
+      normalizarUrlDeAvaliacao(googleUrl) ||
+      (await linkGoogleDaEmpresa(companyId));
     if (!link) {
-      throw new AppError("Informe o link de avaliação do Google da loja.", 400);
+      throw new AppError(
+        "Informe o link de avaliação do Google da loja (ou cadastre-o na empresa).",
+        400
+      );
     }
   }
 

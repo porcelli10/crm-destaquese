@@ -12,6 +12,7 @@ import {
 } from "../TelegramServices/TelegramConnectService";
 import PedirDadosDoAppService from "../WABAServices/PedirDadosDoAppService";
 import { instalarReagendamentoSemEsperar } from "../MessageFunnelServices/InstalarFunilDeReagendamentoService";
+import { instalarTemplateDaOsSemEsperar } from "../ServiceOrderServices/InstalarTemplateDaOsService";
 import { logger } from "../../utils/logger";
 
 interface Request {
@@ -335,8 +336,12 @@ const CreateWhatsAppService = async ({
     // Junto vai o `pronto_retirada` (sem endereço), o aviso de O.S. pronta.
     instalarReagendamentoSemEsperar(companyId, {
       whatsappId: whatsapp.id,
-      comProntoRetirada: true
+      comProntoRetirada: true,
+      // e o `avaliacao_google`, se o cadastro da empresa tiver o link.
+      comAvaliacaoGoogle: true
     });
+    // E o template da O.S. (PDF no cabeçalho), que nasce já configurado.
+    instalarTemplateDaOsSemEsperar(companyId, whatsapp.id);
   }
 
   return { whatsapp, oldDefaultWhatsapp };

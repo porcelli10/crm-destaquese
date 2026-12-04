@@ -20,6 +20,10 @@ import {
   temAcaoDeFunil
 } from "./modeloReagendamento";
 import { TEMPLATE_PRONTO_RETIRADA } from "./templateProntoRetirada";
+import {
+  linkGoogleDaEmpresa,
+  templateAvaliacaoGoogle
+} from "./templateAvaliacaoGoogle";
 
 /**
  * Instala o modelo "Reagendamento" (ver modeloReagendamento.ts).
@@ -63,6 +67,11 @@ interface Opcoes {
    * o dele, com o endereço que a pessoa digitou.
    */
   comProntoRetirada?: boolean;
+  /**
+   * Criar também o `avaliacao_google`, com o link do cadastro da empresa
+   * (2026-12-04). Sem link no cadastro, não cria. Só a criação da conexão pede.
+   */
+  comAvaliacaoGoogle?: boolean;
 }
 
 const motivoDaMeta = (err: any): string =>
@@ -143,6 +152,14 @@ const InstalarFunilDeReagendamentoService = async (
           ...(opcoes.whatsappId ? { id: opcoes.whatsappId } : {})
         }
       });
+      const extras: TemplateDoModelo[] = [];
+      if (opcoes.comProntoRetirada) extras.push(TEMPLATE_PRONTO_RETIRADA);
+      if (opcoes.comAvaliacaoGoogle) {
+        const avaliacao = templateAvaliacaoGoogle(
+          await linkGoogleDaEmpresa(companyId)
+        );
+        if (avaliacao) extras.push(avaliacao);
+      }
       const wabasFeitas = new Set<string>();
       for (const w of conexoes) {
         if ((w as any).somentePonte) continue;
@@ -152,7 +169,7 @@ const InstalarFunilDeReagendamentoService = async (
         const t = await criarTemplatesNaConexao(
           w,
           simular,
-          opcoes.comProntoRetirada ? [TEMPLATE_PRONTO_RETIRADA] : []
+          extras
         );
         r.templates.push({ whatsappId: w.id, ...t });
       }

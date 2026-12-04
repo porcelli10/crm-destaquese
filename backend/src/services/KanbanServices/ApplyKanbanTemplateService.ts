@@ -18,6 +18,7 @@ import {
 } from "./kanbanTemplates";
 import { ehEtiquetaDeSuporte } from "../../helpers/etiquetaDeSuporte";
 import { etiquetaDeSuporteDaEmpresa } from "../TicketServices/EnviarParaSuporteService";
+import { linkGoogleDaEmpresa } from "../MessageFunnelServices/templateAvaliacaoGoogle";
 
 interface Request {
   templateId: string;
@@ -452,11 +453,19 @@ const ApplyKanbanTemplateService = async ({
   }
 
   // Cada conta da Meta recebe os templates que ainda não tem (sem conexão: tudo volta pendente, com o motivo).
+  // O link do Google vem do cadastro da empresa quando o pedido não traz um.
+  const lojaComLink: DadosDaLoja = {
+    ...(loja || {}),
+    linkGoogle:
+      String(loja?.linkGoogle || "").trim() ||
+      (await linkGoogleDaEmpresa(companyId)) ||
+      undefined
+  };
   const envios = [];
-  if (!conexoes.length) envios.push(await enviarTemplatesDaMeta(modelo, null, null, loja));
+  if (!conexoes.length) envios.push(await enviarTemplatesDaMeta(modelo, null, null, lojaComLink));
   for (let i = 0; i < conexoes.length; i += 1) {
     // eslint-disable-next-line no-await-in-loop
-    envios.push(await enviarTemplatesDaMeta(modelo, conexoes[i], leituras[i], loja));
+    envios.push(await enviarTemplatesDaMeta(modelo, conexoes[i], leituras[i], lojaComLink));
   }
   const { templatesCriados, templatesPulados, templatesPendentes } = juntarEnvios(
     conexoes.map(c => ({ rotulo: rotuloDaConexao(c) })),

@@ -51,6 +51,10 @@ class Company extends Model<Company> {
   @Column
   language: string;
 
+  /** Link de avaliação do Google da loja — usado nos templates de avaliação. */
+  @Column(DataType.TEXT)
+  googleReviewUrl: string;
+
   @Column({
     type: DataType.JSONB
   })

@@ -6,6 +6,8 @@ import Company from "../../models/Company";
 import User from "../../models/User";
 import Setting from "../../models/Setting";
 import { hash } from "bcryptjs";
+import { linkDeAvaliacaoDoCadastro as linkDeAvaliacao } from "../../helpers/avaliacaoDoGoogle";
+
 
 interface CompanyData {
   name: string;
@@ -17,6 +19,7 @@ interface CompanyData {
   campaignsEnabled?: boolean;
   dueDate?: string;
   recurrence?: string;
+  googleReviewUrl?: string | null;
 }
 
 const CreateCompanyService = async (
@@ -60,7 +63,10 @@ const CreateCompanyService = async (
     throw new AppError(err.message);
   }
 
+  const googleReviewUrl = linkDeAvaliacao(companyData.googleReviewUrl) || null;
+
   const company = await Company.create({
+    googleReviewUrl,
     name,
     phone,
     email,

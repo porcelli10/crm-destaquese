@@ -122,6 +122,7 @@ export function CompanyForm(props) {
     name: "",
     email: "",
     phone: "",
+    googleReviewUrl: "",
     status: true,
     campaignsEnabled: false,
     ...initialValue,
@@ -247,6 +248,18 @@ export function CompanyForm(props) {
                     <MenuItem value={false}>{i18n.t("settings.company.form.disabled")}</MenuItem>
                   </Field>
                 </FormControl>
+              </Grid>
+              <Grid xs={12} md={6} item>
+                <Field
+                  as={TextField}
+                  label="Link de avaliação do Google"
+                  name="googleReviewUrl"
+                  placeholder="https://g.page/r/.../review"
+                  helperText="Usado nos templates de avaliação do Google (criados com a conexão oficial e pelo modelo de Kanban)."
+                  variant="outlined"
+                  className={classes.fullWidth}
+                  margin="dense"
+                />
               </Grid>
               <Grid xs={12} item>
                 <Grid justifyContent="flex-end" spacing={1} container>
@@ -461,6 +474,7 @@ export default function CompaniesManager() {
     name: "",
     email: "",
     phone: "",
+    googleReviewUrl: "",
     status: true,
     campaignsEnabled: false,
   });
@@ -495,7 +509,7 @@ export default function CompaniesManager() {
       toast.success(i18n.t("settings.company.toasts.success"));
     } catch (e) {
       toast.error(
-        i18n.t("settings.company.toasts.error")
+        e?.response?.data?.error || i18n.t("settings.company.toasts.error")
       );
     }
     setLoading(false);
@@ -546,6 +560,7 @@ export default function CompaniesManager() {
       name: "",
       email: "",
       phone: "",
+      googleReviewUrl: "",
       status: true,
       campaignsEnabled: false,
     }));
@@ -586,6 +601,7 @@ export default function CompaniesManager() {
       name: data.name || "",
       phone: data.phone || "",
       email: data.email || "",
+      googleReviewUrl: data.googleReviewUrl || "",
       status: data.status === false ? false : true,
       campaignsEnabled,
     }));
