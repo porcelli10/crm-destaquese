@@ -15,6 +15,8 @@ interface TokenPayload {
   profile: string;
   companyId: number;
   somenteLeitura?: boolean;
+  visitaEdicao?: boolean;
+  visitante?: number;
   iat: number;
   exp: number;
 }
@@ -34,12 +36,14 @@ const isAuth = async (
 
   try {
     const decoded = verify(token, authConfig.secret);
-    const { id, profile, companyId, somenteLeitura } = decoded as TokenPayload;
+    const { id, profile, companyId, somenteLeitura, visitaEdicao, visitante } =
+      decoded as TokenPayload;
     req.user = {
       id,
       profile,
       companyId,
-      ...(somenteLeitura ? { somenteLeitura: true } : {})
+      ...(somenteLeitura ? { somenteLeitura: true } : {}),
+      ...(visitaEdicao ? { visitaEdicao: true, visitante: Number(visitante) } : {})
     };
   } catch (err) {
     throw new AppError("Invalid token. We'll try to assign a new one on next request", 403 );
@@ -57,7 +61,11 @@ const isAuth = async (
   // Empresa pausada: a sessão aberta cai na próxima requisição. A visita
   // somente leitura do super-admin continua valendo (é como ele confere a
   // empresa pausada).
-  if (!req.user.somenteLeitura && (await empresaEstaPausada(companyIdDoToken(req)))) {
+  if (
+    !req.user.somenteLeitura &&
+    !req.user.visitaEdicao &&
+    (await empresaEstaPausada(companyIdDoToken(req)))
+  ) {
     throw new AppError(ERRO_EMPRESA_PAUSADA, 403);
   }
 

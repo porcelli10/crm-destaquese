@@ -52,7 +52,13 @@ const VisitaBanner = () => {
   };
 
   return (
-    <Paper elevation={6} className={classes.faixa} role="status">
+    <Paper
+      elevation={6}
+      className={classes.faixa}
+      role="status"
+      // Com edição a faixa fica laranja: aqui o que se faz altera o cliente.
+      style={visita.edicao ? { backgroundColor: "#B26A00", color: "#FFFFFF" } : undefined}
+    >
       <VisibilityOutlinedIcon fontSize="small" />
       <Typography variant="body2" noWrap>
         Visitando <strong>{visita.name}</strong> (empresa {visita.id})
@@ -62,7 +68,7 @@ const VisitaBanner = () => {
             · login <strong>{visita.email}</strong>
           </>
         ) : null}{" "}
-        — somente leitura
+        {visita.edicao ? "— com edição (agindo como o admin)" : "— somente leitura"}
       </Typography>
       <Button
         size="small"

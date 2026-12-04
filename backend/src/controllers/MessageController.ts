@@ -170,7 +170,11 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
   // Super-admin visitando outra empresa também só espia: marcar como lida
   // zeraria o contador do atendente de verdade.
   const espiando =
-    String(req.query.espiar) === "true" || Boolean(req.user.somenteLeitura);
+    String(req.query.espiar) === "true" ||
+    Boolean(req.user.somenteLeitura) ||
+    // A visita com edição também só espia ao abrir: abrir a conversa não pode
+    // zerar a não lida do atendente de verdade sem ninguém da loja ter lido.
+    Boolean(req.user.visitaEdicao);
 
   // Com "só marcar como lida quando o vendedor responder", abrir a conversa
   // não zera o contador: quem zera é a resposta ou o botão Marcar como lida.

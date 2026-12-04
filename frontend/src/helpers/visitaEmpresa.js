@@ -12,9 +12,10 @@ import {
  * todos para trás de uma vez, em vez de cada um precisar saber trocar de
  * empresa no meio do caminho.
  */
-export const entrarNaEmpresa = async (empresa) => {
+export const entrarNaEmpresa = async (empresa, { edicao = false } = {}) => {
   const origem = lerVisita()?.origem ?? localStorage.getItem("companyId");
-  const { data } = await api.post(`/companies/${empresa.id}/visitar`);
+  // Com edição (2026-12-04): o servidor devolve um token do admin do cliente.
+  const { data } = await api.post(`/companies/${empresa.id}/visitar`, edicao ? { edicao: true } : {});
 
   guardarToken(data.token);
   localStorage.setItem(
@@ -25,7 +26,8 @@ export const entrarNaEmpresa = async (empresa) => {
       // E-mail com que o cliente entra no CRM (o do usuário admin dele); o do
       // cadastro da empresa só entra se o servidor não mandar.
       email: data.emailLogin ?? empresa.email ?? null,
-      origem: data.empresaOrigem ?? origem
+      origem: data.empresaOrigem ?? origem,
+      edicao: data.edicao === true
     })
   );
   localStorage.setItem("companyId", String(empresa.id));

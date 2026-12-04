@@ -47,8 +47,12 @@ export const initIO = (httpServer: Server): SocketIO => {
     if (userId && userId !== "undefined" && userId !== "null") {
       user = await User.findByPk(userId, { include: [ Queue ] });
       if (user) {
-        user.online = true;
-        await user.save();
+        // Visita com edição: o token é do admin do cliente, mas quem está ali
+        // é o super — não marcar o admin do cliente como online.
+        if (!tokenData.visitaEdicao) {
+          user.online = true;
+          await user.save();
+        }
       } else {
         logger.info(`onConnect: User ${userId} not found`);
         socket.disconnect();
@@ -69,7 +73,11 @@ export const initIO = (httpServer: Server): SocketIO => {
       user.companyId = Number(tokenData.companyId);
     }
 
-    if (!tokenData.somenteLeitura && (await empresaEstaPausada(user.companyId))) {
+    if (
+      !tokenData.somenteLeitura &&
+      !tokenData.visitaEdicao &&
+      (await empresaEstaPausada(user.companyId))
+    ) {
       logger.info(`onConnect: empresa ${user.companyId} pausada, socket recusado`);
       socket.disconnect();
       return io;

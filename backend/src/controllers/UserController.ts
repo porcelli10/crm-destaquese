@@ -290,6 +290,11 @@ export const removeAvatar = async (
 /** `POST /users/me/password` — troca a própria senha (popup do primeiro acesso). */
 export const trocarMinhaSenha = async (req: Request, res: Response): Promise<Response> => {
   const { novaSenha, senhaAtual } = req.body || {};
+  // Visita com edição: o token é do admin do CLIENTE. Trocar a senha aqui
+  // trocaria a senha dele — para isso existe "Redefinir senha" em Empresas.
+  if (req.user.visitaEdicao) {
+    throw new AppError("Na visita não dá para trocar a senha do cliente. Use \"Redefinir senha\" em Empresas.", 403);
+  }
   await TrocarMinhaSenhaService({ userId: req.user.id, novaSenha, senhaAtual });
   return res.status(200).json({ ok: true });
 };
