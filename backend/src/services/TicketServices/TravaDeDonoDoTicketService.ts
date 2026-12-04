@@ -37,9 +37,9 @@ interface Request {
  * - o ticket tem dono, e quem pede NÃO é o dono;
  * - o corpo traz um `userId` diferente do dono atual.
  *
- * Ninguém PUXA para si, nem admin — vale também ao abrir pela aba Ao vivo,
- * que só leva à conversa. Atendente comum também não repassa a conversa de
- * colega para um terceiro; admin sim (redistribuir a equipe).
+ * Atendente comum não puxa para si nem repassa a conversa de colega para um
+ * terceiro. Admin faz as duas coisas (puxar e redistribuir a equipe) desde
+ * 2026-12-04.
  *
  * Mudar só o status (finalizar, devolver) não é "puxar" e não passa por aqui.
  * O próprio dono transferir o atendimento dele continua livre.
@@ -55,11 +55,10 @@ const TravaDeDonoDoTicketService = async ({
   novoUserId
 }: Request): Promise<void> => {
   if (novoUserId === undefined) return;
-  // Admin pode REPASSAR para um terceiro (redistribuir a equipe), mas não
-  // PUXAR para si (2026-12-03, Fabio: "o admin também não pode puxar").
-  const paraSi =
-    novoUserId !== null && Number(novoUserId) === Number(actionUserId);
-  if (actionProfile === "admin" && !paraSi) return;
+  // Admin puxa para si e repassa para um terceiro (2026-12-04, Fabio: "o
+  // admin pode puxar a conversa de outro sim"). Em 03/12 o admin não podia
+  // puxar; a decisão mudou no dia seguinte.
+  if (actionProfile === "admin") return;
 
   const ticket = await Ticket.findOne({
     where: { id: ticketId, companyId },

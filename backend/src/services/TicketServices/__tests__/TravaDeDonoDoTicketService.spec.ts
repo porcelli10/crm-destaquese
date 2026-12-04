@@ -53,11 +53,12 @@ describe("TravaDeDonoDoTicketService", () => {
     await expect(TravaDeDonoDoTicketService({ ...base, novoUserId: 7 })).resolves.toBeUndefined();
   });
 
-  it("recusa admin puxando para si", async () => {
+  it("libera admin puxando para si", async () => {
     findOne.mockResolvedValue({ id: 10, userId: 5 });
     await expect(
       TravaDeDonoDoTicketService({ ...base, actionProfile: "admin", novoUserId: 2 })
-    ).rejects.toMatchObject({ statusCode: 403 });
+    ).resolves.toBeUndefined();
+    expect(findOne).not.toHaveBeenCalled();
   });
 
   it("libera admin repassando para um terceiro", async () => {
