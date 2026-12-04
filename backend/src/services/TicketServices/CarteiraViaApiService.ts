@@ -42,6 +42,8 @@ export interface CardDoFunil {
   column: { id: number; name: string } | null;
   /** etiquetas comuns (não colunas) */
   tags: string[];
+  /** quando o card (atendimento) nasceu: a data de ENTRADA do lead no funil (2026-12-04, previsão do painel de gestão) */
+  createdAt: Date;
   updatedAt: Date;
 }
 
@@ -64,7 +66,7 @@ export const ListarCardsDoFunilViaApi = async ({
 
   const tickets = await Ticket.findAll({
     where: { companyId, pipelineId: funil.id },
-    attributes: ["id", "value", "status", "updatedAt"],
+    attributes: ["id", "value", "status", "createdAt", "updatedAt"],
     include: [
       { model: Contact, as: "contact", attributes: ["number", "name"] },
       { model: Tag, as: "tags", attributes: ["id", "name", "kanban"], through: { attributes: [] } }
@@ -89,6 +91,7 @@ export const ListarCardsDoFunilViaApi = async ({
       status: t.status,
       column: coluna ? { id: coluna.id, name: coluna.name } : null,
       tags: tags.filter(tg => Number(tg.kanban) !== 1).map(tg => tg.name),
+      createdAt: t.createdAt,
       updatedAt: t.updatedAt
     };
   });

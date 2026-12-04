@@ -99,6 +99,7 @@ describe("ListarCardsDoFunilViaApi", () => {
         id: 9,
         value: "1499.00",
         status: "closed",
+        createdAt: new Date("2026-09-02"),
         updatedAt: new Date("2026-10-21"),
         contact: { number: "5511999999999", name: "Fulano – Loja" },
         tags: [
@@ -113,7 +114,8 @@ describe("ListarCardsDoFunilViaApi", () => {
       value: 1499,
       column: { id: 1152, name: "Ativo" },
       tags: ["Agente IA"],
-      number: "5511999999999"
+      number: "5511999999999",
+      createdAt: new Date("2026-09-02")
     });
   });
 });
