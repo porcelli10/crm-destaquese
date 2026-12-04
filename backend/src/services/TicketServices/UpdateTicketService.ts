@@ -164,7 +164,12 @@ interface Request {
    * fala do atendente antes de responder — sem ela o bot volta sem saber o
    * preço que foi passado.
    */
-  devolucaoAoAgente?: { motivo: string; coluna?: string | null };
+  devolucaoAoAgente?: {
+    motivo: string;
+    coluna?: string | null;
+    /** Job de inatividade com `despausarAgenteIaResponde` ligado (2026-12-04). */
+    iaResponde?: boolean;
+  };
   /**
    * A caixa "Mover o card para a coluna de fechamento" do modal de finalizar
    * (2026-11-18). `true` move, `false` deixa o card onde está; ausente (aba
@@ -822,7 +827,11 @@ const UpdateTicketService = async ({
           ...(devolucaoAoAgente?.coluna ? { toStep: devolucaoAoAgente.coluna } : {}),
           // "inatividade" = job de despausa: o agente solta a pausa e espera o
           // cliente chamar, sem puxar conversa (2026-11-30).
-          ...(devolucaoAoAgente?.motivo ? { motivoDevolucao: devolucaoAoAgente.motivo } : {})
+          ...(devolucaoAoAgente?.motivo ? { motivoDevolucao: devolucaoAoAgente.motivo } : {}),
+          // A empresa ligou "A IA responde o cliente que ficou esperando": o
+          // agente responde o pendente (ou transfere para o Suporte) em vez de
+          // só soltar a pausa (2026-12-04).
+          ...(devolucaoAoAgente?.iaResponde ? { iaRespondeNaDevolucao: true } : {})
         }, ticket.whatsappId);
       }
     }

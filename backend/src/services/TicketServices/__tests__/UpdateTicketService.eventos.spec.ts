@@ -207,6 +207,25 @@ describe("devolver para a fila (open -> pending)", () => {
     } as any);
 
     expect(payloadDo("ticket.returned")).toMatchObject({ motivoDevolucao: "inatividade" });
+    expect(payloadDo("ticket.returned")).not.toHaveProperty("iaRespondeNaDevolucao");
+  });
+
+  it("inatividade com 'IA responde' ligado leva iaRespondeNaDevolucao no ticket.returned", async () => {
+    const t = ticketComo({ status: "open", userId: 9, user: { id: 9 } });
+    mock(ShowTicketService).mockResolvedValue(t);
+
+    await UpdateTicketService({
+      ticketId: 77,
+      ticketData: { status: "pending", userId: null },
+      companyId: 1,
+      actionOrigin: "system",
+      devolucaoAoAgente: { motivo: "inatividade", iaResponde: true }
+    } as any);
+
+    expect(payloadDo("ticket.returned")).toMatchObject({
+      motivoDevolucao: "inatividade",
+      iaRespondeNaDevolucao: true
+    });
   });
 
   it("devolução pelo botão NÃO leva motivoDevolucao", async () => {

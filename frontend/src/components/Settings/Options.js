@@ -80,6 +80,8 @@ export default function Options(props) {
   const [despausarUnidade, setDespausarUnidade] = useState("horas");
   const [despausarSoCliente, setDespausarSoCliente] = useState("disabled");
   const [loadingDespausarSoCliente, setLoadingDespausarSoCliente] = useState(false);
+  const [despausarIaResponde, setDespausarIaResponde] = useState("disabled");
+  const [loadingDespausarIaResponde, setLoadingDespausarIaResponde] = useState(false);
 
   /*
    * Lembrete diário de "atualize o Kanban". **Ausente = DESLIGADO**: ele manda
@@ -424,6 +426,12 @@ export default function Options(props) {
       );
       if (soCliente) {
         setDespausarSoCliente(soCliente.value);
+      }
+      const iaResponde = settings.find(
+        (s) => s.key === "despausarAgenteIaResponde"
+      );
+      if (iaResponde) {
+        setDespausarIaResponde(iaResponde.value);
       }
 
       const osAgendar = settings.find((s) => s.key === "serviceOrderOnSchedule");
@@ -800,6 +808,14 @@ export default function Options(props) {
     await update({ key: "despausarAgenteSoClienteEsperando", value });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingDespausarSoCliente(false);
+  }
+
+  async function handleChangeDespausarIaResponde(value) {
+    setDespausarIaResponde(value);
+    setLoadingDespausarIaResponde(true);
+    await update({ key: "despausarAgenteIaResponde", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingDespausarIaResponde(false);
   }
 
   async function handleChangeLembreteKanban(value) {
@@ -1234,6 +1250,13 @@ export default function Options(props) {
             descricao="Ligado: só volta para a IA o atendimento em que o CLIENTE mandou a última mensagem e ninguém da equipe respondeu no prazo. Se foi a equipe que falou por último (o cliente é que está demorando), o atendimento fica com ela. Recomendado para prazos curtos, de minutos."
             salvando={loadingDespausarSoCliente}
             controle={interruptor(despausarSoCliente, handleChangeDespausarSoCliente, "Só quando o cliente está esperando resposta", despausarAgente !== "enabled")}
+          />
+          <Opcao
+            aninhada
+            titulo="A IA responde o cliente que ficou esperando"
+            descricao="Ligado: quando o atendimento volta para a fila e o CLIENTE tinha mandado a última mensagem (até 24 h atrás), a IA responde o que ficou pendente. Se ela não souber responder, transfere para o Suporte com a mensagem de transferência da empresa. Vale também para o atendimento com a etiqueta Suporte que alguém aceitou e deixou sem resposta. Desligado: a IA só volta a falar quando o cliente escrever de novo, e quem tem a etiqueta Suporte fica com a equipe. Mensagens como “ok” e “obrigado” não são respondidas. A etiqueta IA Desligada continua valendo."
+            salvando={loadingDespausarIaResponde}
+            controle={interruptor(despausarIaResponde, handleChangeDespausarIaResponde, "A IA responde o cliente que ficou esperando", despausarAgente !== "enabled")}
           />
           <Opcao
             aninhada

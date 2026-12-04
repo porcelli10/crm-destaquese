@@ -42,9 +42,11 @@ import DespausarAgenteInativoService, {
   CHAVE_PRESERVA_ATENDENTE,
   CHAVE_MINUTOS,
   CHAVE_SO_CLIENTE_ESPERANDO,
+  CHAVE_IA_RESPONDE,
   HORAS_PADRAO,
   MAX_POR_RODADA,
   SEM_ETIQUETA_QUE_SEGURA_SQL,
+  SEM_ETIQUETA_QUE_SEGURA_COM_IA_RESPONDE_SQL,
   IA_JA_ATENDEU_SQL,
   DIAS_CONVERSA_RECENTE
 } from "../DespausarAgenteInativoService";
@@ -67,13 +69,15 @@ const configurar = ({
   horas,
   preservaAtendente,
   minutos,
-  soCliente
+  soCliente,
+  iaResponde
 }: {
   ligado?: string | null;
   horas?: string;
   preservaAtendente?: string;
   minutos?: string;
   soCliente?: string;
+  iaResponde?: string;
 } = {}) => {
   lerSetting.mockImplementation(async ({ key }: any) => {
     if (key === CHAVE_DESPAUSAR) {
@@ -87,6 +91,9 @@ const configurar = ({
     }
     if (key === CHAVE_SO_CLIENTE_ESPERANDO) {
       return soCliente === undefined ? undefined : { value: soCliente };
+    }
+    if (key === CHAVE_IA_RESPONDE) {
+      return iaResponde === undefined ? undefined : { value: iaResponde };
     }
     if (key === CHAVE_PRESERVA_ATENDENTE) {
       return preservaAtendente === undefined
@@ -209,6 +216,30 @@ describe("DespausarAgenteInativoService", () => {
 
   it("manda o motivo 'inatividade', para o agente só soltar a pausa e esperar o cliente chamar", async () => {
     configurar();
+    buscarTickets.mockResolvedValue(tickets(101));
+
+    await DespausarAgenteInativoService(9);
+
+    expect(atualizar).toHaveBeenCalledWith(
+      expect.objectContaining({ devolucaoAoAgente: { motivo: "inatividade" } })
+    );
+  });
+
+  it("com 'IA responde' ligado na empresa, manda a bandeira junto do motivo", async () => {
+    configurar({ iaResponde: "enabled" });
+    buscarTickets.mockResolvedValue(tickets(101));
+
+    await DespausarAgenteInativoService(9);
+
+    expect(atualizar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        devolucaoAoAgente: { motivo: "inatividade", iaResponde: true }
+      })
+    );
+  });
+
+  it("'IA responde' só liga com 'enabled' explícito", async () => {
+    configurar({ iaResponde: "disabled" });
     buscarTickets.mockResolvedValue(tickets(101));
 
     await DespausarAgenteInativoService(9);
@@ -556,6 +587,22 @@ describe("prazo em minutos e cliente esperando (Mac Fix, 2026-11-18)", () => {
     expect(sql).toContain("'suporte'");
     expect(sql).not.toContain("'ia pausada'");
     expect(sql).toContain('tt."ticketId" = "Ticket"."id"');
+  });
+
+  it("com 'IA responde' ligado, Suporte volta só com o cliente esperando; IA Desligada segura sempre", async () => {
+    configurar({ iaResponde: "enabled" });
+    buscarTickets.mockResolvedValue([]);
+
+    await DespausarAgenteInativoService(9);
+
+    const filtro = buscarTickets.mock.calls[0][0].where[Op.and][0].val;
+    expect(filtro).toBe(SEM_ETIQUETA_QUE_SEGURA_COM_IA_RESPONDE_SQL);
+    // IA Desligada: NOT EXISTS sozinho, sem escape pelo "cliente falou por último".
+    expect(filtro).toMatch(/^\(NOT EXISTS \([\s\S]*'ia desligada'[\s\S]*?\) AND \(/);
+    // Suporte: ou não tem a etiqueta, ou o cliente falou por último.
+    expect(filtro).toMatch(
+      /AND \(NOT EXISTS \([\s\S]*'suporte'[\s\S]*\) OR "Ticket"\."lastMessageFromMe" = false\)\)$/
+    );
   });
 
   it("só devolve contato que a IA já atendeu (família, fornecedor e equipe ficam com a loja)", async () => {

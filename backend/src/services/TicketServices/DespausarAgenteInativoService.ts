@@ -46,6 +46,23 @@ export const MINUTOS_MAXIMO = 10080;
  */
 export const CHAVE_SO_CLIENTE_ESPERANDO = "despausarAgenteSoClienteEsperando";
 
+/**
+ * "enabled" = na devolução por inatividade, quando o CLIENTE falou por último,
+ * a IA responde o que ficou pendente — ou transfere para o Suporte com o script
+ * da empresa, se não souber (2026-12-04, Fabio: "quem quiser ativa, quem não
+ * quiser desativa"). Vai no `ticket.returned` como `iaRespondeNaDevolucao`.
+ *
+ * Ausente/desligado = regra de 30/11: o agente só solta a pausa e espera o
+ * cliente chamar de novo. O buraco que isto fecha: o cliente fala por último,
+ * a equipe não responde, o atendimento volta para a fila da FixIA e ninguém —
+ * nem gente, nem IA — responde. Medido 27/11–04/12: 1.646 devoluções assim, com
+ * fala que pedia resposta, em 38 empresas.
+ *
+ * Quem confere "o cliente falou por último", o "ok/obrigado" que não pede
+ * resposta e a idade da mensagem (até 24 h) é o agente, com o histórico dele.
+ */
+export const CHAVE_IA_RESPONDE = "despausarAgenteIaResponde";
+
 export const HORAS_PADRAO = 3;
 
 /** Motivo da devolução por este job: linha do tempo e `ticket.returned.motivoDevolucao`. */
@@ -81,12 +98,36 @@ export const ETIQUETAS_QUE_SEGURAM_A_DEVOLUCAO = [
   NOME_DA_ETIQUETA_DE_SUPORTE
 ];
 
-export const SEM_ETIQUETA_QUE_SEGURA_SQL = `NOT EXISTS (
+const semEtiquetaSql = (nomes: string[]): string => `NOT EXISTS (
   SELECT 1 FROM "TicketTags" tt
   JOIN "Tags" tg ON tg."id" = tt."tagId"
   WHERE tt."ticketId" = "Ticket"."id"
-    AND lower(trim(tg."name")) IN (${ETIQUETAS_QUE_SEGURAM_A_DEVOLUCAO.map(n => `'${n}'`).join(", ")})
+    AND lower(trim(tg."name")) IN (${nomes.map(n => `'${n}'`).join(", ")})
 )`;
+
+export const SEM_ETIQUETA_QUE_SEGURA_SQL = semEtiquetaSql(
+  ETIQUETAS_QUE_SEGURAM_A_DEVOLUCAO
+);
+
+/*
+ * Com "A IA responde o cliente que ficou esperando" ligado na empresa
+ * (`CHAVE_IA_RESPONDE`, 2026-12-04), o atendimento com a etiqueta Suporte
+ * volta a ser devolvido — mas SÓ quando o cliente falou por último. É o card
+ * que saiu da aba Suporte porque alguém respondeu (aceitou, foi para Equipe),
+ * o cliente respondeu de volta e ninguém continuou: não está na aba Suporte,
+ * não dispara o aviso de 15 min e não voltava para a fila. Medido em 04/12:
+ * 482 assim em 3 dias, em 52 empresas.
+ *
+ * Devolvido, a etiqueta sai (regra do Retornar) e o agente responde; se não
+ * souber, transfere de novo — o card volta para a aba Suporte, onde o aviso
+ * alcança. Se foi a EQUIPE que falou por último, o card fica com ela, como
+ * pediu a regra de 27/11. "IA Desligada" continua segurando sempre.
+ */
+export const SEM_ETIQUETA_QUE_SEGURA_COM_IA_RESPONDE_SQL = `(${semEtiquetaSql([
+  NOME_ETIQUETA_IA_DESLIGADA
+])} AND (${semEtiquetaSql([
+  NOME_DA_ETIQUETA_DE_SUPORTE
+])} OR "Ticket"."lastMessageFromMe" = false))`;
 
 /*
  * Só contato que a IA JÁ ATENDEU (2026-11-30, Fabio). Família, fornecedor,
@@ -248,6 +289,7 @@ const DespausarAgenteInativoService = async (
     companyId,
     CHAVE_SO_CLIENTE_ESPERANDO
   );
+  const iaResponde = await chaveLigada(companyId, CHAVE_IA_RESPONDE);
 
   const corte = new Date(Date.now() - minutos * 60 * 1000);
 
@@ -275,7 +317,11 @@ const DespausarAgenteInativoService = async (
       ...(soClienteEsperando ? { lastMessageFromMe: false } : {}),
       // No `where` pelo mesmo motivo do filtro de vendedor acima.
       [Op.and]: [
-        literal(SEM_ETIQUETA_QUE_SEGURA_SQL),
+        literal(
+          iaResponde
+            ? SEM_ETIQUETA_QUE_SEGURA_COM_IA_RESPONDE_SQL
+            : SEM_ETIQUETA_QUE_SEGURA_SQL
+        ),
         literal(IA_JA_ATENDEU_SQL),
         literal(
           conversaRecenteSql(
@@ -393,8 +439,15 @@ const DespausarAgenteInativoService = async (
          * "quando despausa por essa função ele deve esperar o cliente chamar
          * novamente, não iniciar a conversa"). O botão Devolver e a ação de
          * automação continuam respondendo o que ficou pendente.
+         *
+         * Com `CHAVE_IA_RESPONDE` ligada na empresa, a bandeira vai junto e o
+         * agente responde (ou transfere para o Suporte) quando o cliente falou
+         * por último.
          */
-        devolucaoAoAgente: { motivo: MOTIVO_DEVOLUCAO_INATIVIDADE }
+        devolucaoAoAgente: {
+          motivo: MOTIVO_DEVOLUCAO_INATIVIDADE,
+          ...(iaResponde ? { iaResponde: true } : {})
+        }
       });
 
       /*

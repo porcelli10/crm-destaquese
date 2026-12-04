@@ -6526,7 +6526,22 @@ em `MessageFunnelServices/modeloReagendamento.ts`; quem instala é
   devolve quando o cliente falou por último (`lastMessageFromMe = false`) —
   sem isso, com 10 min, o atendimento sairia do vendedor quando é o CLIENTE
   que demora. O agente responde o pendente na devolução
-  (`responderPendenteNaDevolucao`, no repo do agente).
+  (`responderPendenteNaDevolucao`, no repo do agente) — **desde 30/11 só com
+  `despausarAgenteIaResponde` ligado** (abaixo); sem ele o job só solta a pausa.
+- **A IA responde o cliente que ficou esperando** (2026-12-04, Fabio).
+  `Settings.despausarAgenteIaResponde` (`enabled`; nasce desligada), opção
+  aninhada na volta por inatividade (`Options.js`). Ligada, o `ticket.returned`
+  do job leva `iaRespondeNaDevolucao: true` (`UpdateTicketService`,
+  `devolucaoAoAgente.iaResponde`) e o agente responde o pendente quando o
+  cliente falou por último há até 24 h, ou transfere para o Suporte com o
+  script da empresa. Quem confere última fala, "ok/obrigado" e idade é o
+  agente. Com a opção ligada, o atendimento com etiqueta **Suporte** também é
+  devolvido, mas só com o cliente falando por último
+  (`SEM_ETIQUETA_QUE_SEGURA_COM_IA_RESPONDE_SQL`): é o card aceito que saiu da
+  aba Suporte para a Equipe e ficou sem resposta (482 em 3 dias, 52 empresas).
+  Se a IA não souber, transfere de novo e o card volta para a aba Suporte.
+  Opção desligada = regra de 27/11 (Suporte nunca volta). **IA Desligada**
+  segura sempre.
 - **Vendedor tem 1 min antes da IA** (repo do agente, `lib/esperar-vendedor.ts`,
   commit `46d071d`): `esperarVendedorNovoLeadSeg` na config do agente (aba de
   ritmo). Conversa sem nenhuma resposta ainda → a 1ª resposta da IA espera esse
