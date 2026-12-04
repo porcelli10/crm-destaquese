@@ -137,6 +137,74 @@ describe("ListarEmpresasComAgendaService", () => {
   });
 });
 
+describe("ListarEmpresasComAgendaService — nome que faltava", () => {
+  it("busca o nome uma vez por conta e grava na credencial", async () => {
+    const semNomeA: any = {
+      companyId: 21,
+      company: { id: 21, name: "Richardson - Ritech" },
+      googleEmail: "destaqueseapi@gmail.com",
+      calendarId: "varejo@group.calendar.google.com",
+      calendarName: null,
+      scopes: COM_ESCRITA
+    };
+    semNomeA.update = jest.fn(async (campos: any) => Object.assign(semNomeA, campos));
+    const semNomeB: any = {
+      companyId: 9,
+      company: { id: 9, name: "Igor - IBTECH" },
+      googleEmail: "destaqueseapi@gmail.com",
+      calendarId: "primary",
+      calendarName: null,
+      scopes: COM_ESCRITA
+    };
+    semNomeB.update = jest.fn(async (campos: any) => Object.assign(semNomeB, campos));
+    const removida: any = {
+      companyId: 7,
+      company: { id: 7, name: "Jacell" },
+      googleEmail: "destaqueseapi@gmail.com",
+      calendarId: "apagada@group.calendar.google.com",
+      calendarName: null,
+      scopes: COM_ESCRITA,
+      update: jest.fn()
+    };
+    mock(GoogleCredential.findAll).mockResolvedValue([semNomeA, semNomeB, removida]);
+    mock(listarAgendas).mockResolvedValue(AGENDAS);
+
+    const empresas = await ListarEmpresasComAgendaService();
+
+    // Mesma conta: uma ida só ao Google.
+    expect(listarAgendas).toHaveBeenCalledTimes(1);
+    expect(semNomeA.update).toHaveBeenCalledWith({ calendarName: "Richardson - Ritech" });
+    expect(semNomeB.update).toHaveBeenCalledWith({ calendarName: "destaqueseapi" });
+    // Agenda que a conta não enxerga mais: nada é inventado.
+    expect(removida.update).not.toHaveBeenCalled();
+    expect(empresas.map(e => e.calendarNome)).toEqual([
+      "Richardson - Ritech",
+      "destaqueseapi",
+      null
+    ]);
+  });
+
+  it("falha do Google não derruba a lista", async () => {
+    mock(GoogleCredential.findAll).mockResolvedValue([
+      {
+        companyId: 21,
+        company: { id: 21, name: "Richardson - Ritech" },
+        googleEmail: "destaqueseapi@gmail.com",
+        calendarId: "varejo@group.calendar.google.com",
+        calendarName: null,
+        scopes: COM_ESCRITA,
+        update: jest.fn()
+      }
+    ]);
+    mock(listarAgendas).mockRejectedValue(new Error("invalid_grant"));
+
+    const [empresa] = await ListarEmpresasComAgendaService();
+
+    expect(empresa.calendarNome).toBeNull();
+    expect(empresa.calendarId).toBe("varejo@group.calendar.google.com");
+  });
+});
+
 describe("EscolherAgendaService", () => {
   it("grava o NOME da agenda junto do id e do fuso", async () => {
     const credencial: any = {

@@ -268,6 +268,8 @@ export const ListarEmpresasComAgendaService = async (): Promise<
     order: [[{ model: Company, as: "company" }, "name", "ASC"]]
   });
 
+  await preencherNomesQueFaltam(credenciais);
+
   return credenciais.map(c => ({
     companyId: c.companyId,
     companyName: c.company?.name || `Empresa ${c.companyId}`,
@@ -276,6 +278,50 @@ export const ListarEmpresasComAgendaService = async (): Promise<
     calendarNome: c.calendarName || null,
     podeMarcarCompromisso: temEscopoDeEscrita(c.scopes)
   }));
+};
+
+/**
+ * Empresa que escolheu a agenda antes de 2026-12-04 tem só o id gravado (um
+ * código de 90 caracteres), e a tela central ficava ilegível com ele. Aqui o
+ * nome é buscado no Google UMA vez por conta conectada (quase todas dividem a
+ * mesma conta, então é uma ida só) e gravado, para não buscar de novo.
+ *
+ * Nunca lança: sem o nome, a tela mostra o id, como antes.
+ */
+const preencherNomesQueFaltam = async (
+  credenciais: GoogleCredential[]
+): Promise<void> => {
+  const semNome = credenciais.filter(c => c.calendarId && !c.calendarName);
+  if (semNome.length === 0) return;
+
+  const porConta = new Map<string, GoogleCredential[]>();
+  semNome.forEach(c => {
+    const chave = c.googleEmail || `empresa-${c.companyId}`;
+    porConta.set(chave, [...(porConta.get(chave) || []), c]);
+  });
+
+  for (const [conta, grupo] of porConta) {
+    try {
+      const accessToken = await tokenValido(grupo[0]);
+      const agendas = await listarAgendas(accessToken);
+      const nomePorId = new Map(
+        (agendas || []).map(a => [a.id, a.nome] as [string, string])
+      );
+
+      for (const c of grupo) {
+        const nome = nomePorId.get(c.calendarId);
+        if (!nome) continue;
+        // eslint-disable-next-line no-await-in-loop
+        await c.update({ calendarName: nome });
+      }
+    } catch (err) {
+      logger.warn(
+        `[google-calendar] não foi possível buscar os nomes das agendas da conta ${conta}: ${
+          (err as Error)?.message
+        }`
+      );
+    }
+  }
 };
 
 export const ListarEventosService = async (
