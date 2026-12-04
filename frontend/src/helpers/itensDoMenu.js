@@ -100,18 +100,6 @@ export const ROTAS_DO_GRUPO = GRUPOS_DO_MENU.reduce((acc, g) => {
   return acc;
 }, {});
 
-/*
- * "Agendas do Google" é só do super-admin (Empresa 1) e é renderizada à parte
- * em MainListItems com esse gate — por isso não entra em `GRUPOS_DO_MENU.itens`
- * (não deve virar um toggle da tela "Configurações › Menu" de cada empresa).
- * Mas a rota precisa constar no grupo para que Administração abra sozinho
- * quando a tela estiver ativa.
- */
-ROTAS_DO_GRUPO.administracao = [
-  ...ROTAS_DO_GRUPO.administracao,
-  "/agendas-google",
-];
-
 /**
  * Lê o valor gravado e devolve o conjunto de rotas escondidas.
  *

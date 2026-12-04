@@ -15,6 +15,7 @@ import CloseReasonsManager from "../../components/Settings/CloseReasonsManager";
 import AgentFieldsManager from "../../components/Settings/AgentFieldsManager";
 import MenuDaEmpresa from "../../components/Settings/MenuDaEmpresa";
 import FiscalSettings from "../../components/Settings/FiscalSettings";
+import AgendasDoGoogle from "../../components/Settings/AgendasDoGoogle";
 
 import { i18n } from "../../translate/i18n.js";
 import { toast } from "react-toastify";
@@ -162,6 +163,12 @@ const SettingsCustom = () => {
     return currentUser.super;
   };
 
+  // A conta Google é compartilhada entre os clientes: só a Empresa 1 (super ou
+  // admin dela) atribui a agenda de cada empresa. O servidor confere de novo.
+  const podeAgendasDoGoogle =
+    Boolean(currentUser.super) ||
+    (Number(currentUser.companyId) === 1 && currentUser.profile === "admin");
+
   return (
     <MainContainer className={classes.root}>
       <MainHeader>
@@ -188,6 +195,7 @@ const SettingsCustom = () => {
           {schedulesEnabled && <Tab label={i18n.t("settings.tabs.schedules")} value={"schedules"} />}
           {isSuper() ? <Tab label={i18n.t("settings.tabs.companies")} value={"companies"} /> : null}
           {isSuper() ? <Tab label={i18n.t("settings.tabs.helps")} value={"helps"} /> : null}
+          {podeAgendasDoGoogle && <Tab label="Agendas do Google" value={"agendasGoogle"} />}
         </Tabs>
         <Paper className={classes.paper} elevation={0}>
           <TabPanel
@@ -247,6 +255,11 @@ const SettingsCustom = () => {
           {currentUser.profile === "admin" && (
             <TabPanel className={classes.container} value={tab} name={"menu"}>
               <MenuDaEmpresa settings={settings} />
+            </TabPanel>
+          )}
+          {podeAgendasDoGoogle && (
+            <TabPanel className={classes.container} value={tab} name={"agendasGoogle"}>
+              <AgendasDoGoogle />
             </TabPanel>
           )}
           <TabPanel className={classes.container} value={tab} name={"options"}>

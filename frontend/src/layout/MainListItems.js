@@ -65,8 +65,7 @@ import {
   LuWrench,
   LuZap,
   LuCoins,
-  LuSparkles,
-  LuCalendarCheck
+  LuSparkles
 } from "react-icons/lu";
 
 import { i18n } from "../translate/i18n";
@@ -975,12 +974,6 @@ const MainListItems = (props) => {
               {/* Comunicados do sistema: nascem e são aprovados SÓ na Empresa 1. */}
               {(user.super || (Number(user.companyId) === 1 && user.profile === "admin")) && (
                 <ListItemLink to="/announcements" primary="Comunicados" icon={<LuSparkles />} />
-              )}
-              {/* Agendas do Google: a conta é compartilhada entre os clientes, e
-                  só o super-admin atribui a agenda de cada empresa. A aba
-                  Agendamentos de cada empresa mostra só a agenda dela. */}
-              {(user.super || (Number(user.companyId) === 1 && user.profile === "admin")) && (
-                <ListItemLink to="/agendas-google" primary="Agendas do Google" icon={<LuCalendarCheck />} />
               )}
             </Grupo>
 

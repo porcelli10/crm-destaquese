@@ -55,7 +55,6 @@ const Campaigns = lazy(() => import("../pages/Campaigns"));
 const CampaignsConfig = lazy(() => import("../pages/CampaignsConfig"));
 const CampaignReport = lazy(() => import("../pages/CampaignReport"));
 const Annoucements = lazy(() => import("../pages/Annoucements"));
-const GoogleCalendarAdmin = lazy(() => import("../pages/GoogleCalendarAdmin"));
 const Chat = lazy(() => import("../pages/Chat"));
 const ToDoList = lazy(() => import("../pages/ToDoList/"));
 const SalesGoals = lazy(() => import("../pages/SalesGoals/"));
@@ -271,12 +270,6 @@ const Routes = () => {
                     exact
                     path="/announcements"
                     component={Annoucements}
-                    isPrivate
-                  />
-                  <Route
-                    exact
-                    path="/agendas-google"
-                    component={GoogleCalendarAdmin}
                     isPrivate
                   />
                   <Route exact path="/chats/:id?" component={Chat} isPrivate />

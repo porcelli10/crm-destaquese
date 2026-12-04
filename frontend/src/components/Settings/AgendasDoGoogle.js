@@ -12,10 +12,7 @@ import Typography from "@material-ui/core/Typography";
 import Autocomplete from "@material-ui/lab/Autocomplete";
 import { makeStyles } from "@material-ui/core/styles";
 
-import MainContainer from "../../components/MainContainer";
-import MainHeader from "../../components/MainHeader";
-import Title from "../../components/Title";
-import TableRowSkeleton from "../../components/TableRowSkeleton";
+import TableRowSkeleton from "../TableRowSkeleton";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 
@@ -28,16 +25,15 @@ import toastError from "../../errors/toastError";
  * agenda de cada empresa aqui, de um lugar só, e a aba de cada empresa mostra
  * apenas a agenda dela.
  *
- * O acesso é conferido no servidor (super / admin da Empresa 1); esta tela só
- * aparece no menu para esse perfil.
+ * O acesso é conferido no servidor (super / admin da Empresa 1); a aba só
+ * aparece em Configurações para esse perfil.
  */
 
 const useStyles = makeStyles((theme) => ({
-  mainPaper: {
-    flex: 1,
-    padding: theme.spacing(1),
-    overflowY: "auto",
-    ...theme.scrollbarStyles,
+  explicacao: {
+    fontSize: "0.85rem",
+    color: theme.palette.text.secondary,
+    marginBottom: theme.spacing(1.5),
   },
   aviso: {
     padding: theme.spacing(1.5),
@@ -67,7 +63,7 @@ const rotuloDaAgenda = (agenda) =>
     agenda.podeEscrever === false ? " — somente leitura" : ""
   }`;
 
-const GoogleCalendarAdmin = () => {
+const AgendasDoGoogle = () => {
   const classes = useStyles();
 
   const [empresas, setEmpresas] = useState([]);
@@ -138,16 +134,12 @@ const GoogleCalendarAdmin = () => {
   };
 
   return (
-    <MainContainer>
-      <MainHeader>
-        <Title
-          subtitle="A conta Google é compartilhada entre os clientes. Escolha aqui qual agenda cada empresa usa — a aba Agendamentos de cada uma mostra só a agenda dela."
-        >
-          Agendas do Google
-        </Title>
-      </MainHeader>
-
-      <Paper className={classes.mainPaper} variant="outlined">
+    <Paper variant="outlined" style={{ padding: 8 }}>
+        <Typography className={classes.explicacao}>
+          A conta Google é compartilhada entre os clientes. Escolha aqui qual
+          agenda cada empresa usa — a aba Agendamentos de cada uma mostra só a
+          agenda dela.
+        </Typography>
         {!carregando && empresas.length === 0 ? (
           <Typography className={classes.aviso}>
             Nenhuma empresa conectou a agenda do Google ainda. A empresa conecta
@@ -228,9 +220,8 @@ const GoogleCalendarAdmin = () => {
             </TableBody>
           </Table>
         )}
-      </Paper>
-    </MainContainer>
+    </Paper>
   );
 };
 
-export default GoogleCalendarAdmin;
+export default AgendasDoGoogle;

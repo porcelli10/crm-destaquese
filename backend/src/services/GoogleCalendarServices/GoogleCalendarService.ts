@@ -261,8 +261,11 @@ export const ListarEmpresasComAgendaService = async (): Promise<
   EmpresaComAgenda[]
 > => {
   const credenciais = await GoogleCredential.findAll({
-    include: [{ model: Company, attributes: ["id", "name"] }],
-    order: [[Company, "name", "ASC"]]
+    // `order: [[Company, ...]]` falha com "Unable to find a valid association
+    // for model 'Company'": a associação tem alias (`company`), e o order
+    // precisa dele.
+    include: [{ model: Company, as: "company", attributes: ["id", "name"] }],
+    order: [[{ model: Company, as: "company" }, "name", "ASC"]]
   });
 
   return credenciais.map(c => ({
